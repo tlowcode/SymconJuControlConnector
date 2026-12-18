@@ -1,0 +1,35 @@
+{
+    "translations": {
+        "de": {
+            "Username": "Benutzername",
+            "Password": "Passwort",
+            "Polling Interval (Seconds, 0 = manual)": "Abrufintervall (Sekunden, 0 = manuell)",
+            "Statistics Interval (Minutes, 0 = disabled)": "Statistik-Intervall (Minuten, 0 = deaktiviert)",
+            "Enable OptiSoft Relay (my-judo.com:8124 for i-soft plus)": "OptiSoft-Relay aktivieren (my-judo.com:8124 für i-soft plus)",
+            "Test Connection": "Verbindung testen",
+            "Poll Now": "Jetzt abrufen",
+            "Diagnostics": "Diagnose",
+            "Detected Devices": "Erkannte Geräte",
+            "Serial Number": "Seriennummer",
+            "Device Type": "Gerätetyp",
+            "Status": "Status",
+            "Transport": "Transport",
+            "Generate Anonymized Diagnostic Report": "Anonymisierten Diagnose-Report erzeugen",
+            "Anonymized Diagnostic Report (JSON)": "Anonymisierter Diagnose-Report (JSON)",
+            "Cloud gateway active": "Cloud-Gateway aktiv",
+            "Authentication failed!": "Authentifizierung fehlgeschlagen!",
+            "JUDO Cloud unreachable!": "JUDO-Cloud nicht erreichbar!",
+            "Rate limit or timeout!": "Rate-Limit oder Zeitüberschreitung!",
+            "Credentials incomplete": "Zugangsdaten unvollständig",
+            "Connection successful.": "Verbindung erfolgreich.",
+            "Connection failed!": "Verbindung fehlgeschlagen!",
+            "Poll completed successfully.": "Datenabruf erfolgreich abgeschlossen.",
+            "Poll failed!": "Datenabruf fehlgeschlagen!",
+            "Diagnostic report generated.": "Diagnose-Report wurde erzeugt.",
+            "Last success: %s | Latency: %s ms | Consecutive errors: %d": "Letzter Erfolg: %s | Latenz: %s ms | Fehler in Folge: %d",
+            "never": "nie",
+            "Online": "Online",
+            "Offline": "Offline"
+        }
+    }
+}
