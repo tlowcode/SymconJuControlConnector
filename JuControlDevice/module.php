@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/WebClient.php';
-require_once __DIR__ . '/../libs/DebugHelper.php';
 
 	class JuControlDevice extends IPSModule
 	{
@@ -1283,7 +1282,7 @@ require_once __DIR__ . '/../libs/DebugHelper.php';
 		}
 
 
-        private function getInValue(array $deviceData, int $index = null, int $subIndex = null){
+        private function getInValue(array $deviceData, ?int $index = null, ?int $subIndex = null){
             $value = null;
             $data = $deviceData[$index]['data']??'';
 

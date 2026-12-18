@@ -85,7 +85,7 @@ class WebClient
 
     private function close(): void
     {
-        curl_close($this->ch);
+        $this->ch = null;
     }
 
 }
