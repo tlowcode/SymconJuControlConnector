@@ -24,10 +24,19 @@ class JuControlDevice extends IPSModuleStrict
     private const PROP_DEVICETYPE = 'DeviceType';
     private const PROP_SHOW_WATERSCENE = 'ShowWaterSceneConfig';
     private const PROP_SHOW_DIAGNOSTICS = 'ShowDiagnosticVariables';
+    private const PROP_VARIABLE_NAME_LANGUAGE = 'VariableNameLanguage';
 
     private const ATTR_CAPABILITIES = 'KnownCapabilities';
     private const ATTR_NAME_MIGRATION_VERSION = 'VariableNameMigrationVersion';
-    private const NAME_MIGRATION_TARGET_VERSION = 2;
+    private const ATTR_NAME_LANGUAGE_APPLIED = 'VariableNameLanguageApplied';
+    private const NAME_MIGRATION_TARGET_VERSION = 3;
+
+    private const LANGUAGE_AUTO = 'auto';
+    private const LANGUAGE_GERMAN = 'de';
+    private const LANGUAGE_ENGLISH = 'en';
+    private const LOG_SENDER = 'JuControlDevice';
+    private const LOG_SAMPLE_NAMES = ['Water stop', 'Desired water hardness', 'Salt storage'];
+    private const LOG_LIST_LIMIT = 10;
 
     private const LEGACY_TIMERS = ['RefreshTimer', 'SleepTimer'];
     private const LEGACY_SERIAL_IDENT = 'deviceSN';
@@ -41,8 +50,10 @@ class JuControlDevice extends IPSModuleStrict
         $this->RegisterPropertyString(self::PROP_DEVICETYPE, '');
         $this->RegisterPropertyBoolean(self::PROP_SHOW_WATERSCENE, true);
         $this->RegisterPropertyBoolean(self::PROP_SHOW_DIAGNOSTICS, true);
+        $this->RegisterPropertyString(self::PROP_VARIABLE_NAME_LANGUAGE, self::LANGUAGE_AUTO);
         $this->RegisterAttributeString(self::ATTR_CAPABILITIES, '[]');
         $this->RegisterAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, 0);
+        $this->RegisterAttributeString(self::ATTR_NAME_LANGUAGE_APPLIED, '');
 
         $this->RegisterMessage(0, IPS_KERNELMESSAGE);
     }
@@ -85,12 +96,7 @@ class JuControlDevice extends IPSModuleStrict
 
         $this->maintainVariables($family, $this->effectiveCapabilities());
 
-        if ($this->ReadAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION) < self::NAME_MIGRATION_TARGET_VERSION) {
-            $this->ResetVariableNames(false);
-            if ($this->isTranslationActive()) {
-                $this->WriteAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, self::NAME_MIGRATION_TARGET_VERSION);
-            }
-        }
+        $this->migrateVariableNamesIfNeeded();
 
         if (!$this->HasActiveParent()) {
             $this->SetStatus(self::STATUS_NO_GATEWAY);
@@ -144,12 +150,12 @@ class JuControlDevice extends IPSModuleStrict
     {
         switch ($Ident) {
             case 'TestConnection':
-                $this->UpdateFormField('ActionResultLabel', 'caption', $this->Translate($this->TestConnection() ? 'Success!' : 'Error!'));
+                $this->UpdateFormField('ActionResultLabel', 'caption', $this->localizedText($this->TestConnection() ? 'Success!' : 'Error!'));
 
                 return;
 
             case 'RefreshData':
-                $this->UpdateFormField('ActionResultLabel', 'caption', $this->Translate($this->RefreshData() ? 'Success!' : 'Error!'));
+                $this->UpdateFormField('ActionResultLabel', 'caption', $this->localizedText($this->RefreshData() ? 'Success!' : 'Error!'));
 
                 return;
 
@@ -159,11 +165,12 @@ class JuControlDevice extends IPSModuleStrict
                 return;
 
             case 'ResetVariableNames':
-                $updated = $this->ResetVariableNames((bool) $Value);
+                $this->logNames(sprintf('RequestAction ResetVariableNames received (overwriteCustom=%s)', $this->yesNo((bool) $Value)));
+                $updated = $this->applyVariableNames((bool) $Value, 'button');
                 $this->UpdateFormField(
                     'ActionResultLabel',
                     'caption',
-                    sprintf($this->Translate('%d variable names updated.'), $updated),
+                    sprintf($this->localizedText('%d variable names updated.'), $updated),
                 );
 
                 return;
@@ -199,33 +206,7 @@ class JuControlDevice extends IPSModuleStrict
 
     public function ResetVariableNames(bool $OverwriteCustomNames = false): int
     {
-        $family = $this->configuredFamily();
-        if ($family === null) {
-            return 0;
-        }
-
-        $updated = 0;
-        foreach (VariableCatalog::forFamily($family) as $definition) {
-            $varId = $this->findObjectIdByIdent($definition->ident);
-            if ($varId === false) {
-                continue;
-            }
-
-            $targetName = $this->Translate($definition->name);
-            $currentName = IPS_GetName($varId);
-            if ($currentName === $targetName) {
-                continue;
-            }
-
-            if (!$OverwriteCustomNames && !VariableCatalog::isKnownDefaultName($definition, $currentName, $targetName)) {
-                continue;
-            }
-
-            IPS_SetName($varId, $targetName);
-            $updated++;
-        }
-
-        return $updated;
+        return $this->applyVariableNames($OverwriteCustomNames, 'api');
     }
 
     private function maintainVariables(string $family, array $capabilities): void
@@ -254,16 +235,16 @@ class JuControlDevice extends IPSModuleStrict
                     continue;
                 }
 
-                $this->MaintainVariable($definition->ident, $this->Translate($definition->name), $ipsType, [], $position, false);
+                $this->MaintainVariable($definition->ident, $this->localizedText($definition->name), $ipsType, [], $position, false);
 
                 continue;
             }
 
             $this->MaintainVariable(
                 $definition->ident,
-                $this->Translate($definition->name),
+                $this->localizedText($definition->name),
                 $ipsType,
-                PresentationFactory::build($definition, fn (string $text): string => $this->Translate($text)),
+                PresentationFactory::build($definition, fn (string $text): string => $this->localizedText($text)),
                 $position,
                 true,
             );
@@ -281,20 +262,187 @@ class JuControlDevice extends IPSModuleStrict
         }
     }
 
-    /**
-     * Die Namensmigration gilt erst als erledigt, wenn Translate() im aktuellen Kontext tatsächlich übersetzt.
-     * Läuft ApplyChanges() in einem Kontext ohne Übersetzung (z. B. Kernel-Start), würde sonst ein
-     * englischer Zustand dauerhaft als „migriert“ markiert und die deutschen Namen nie gesetzt.
-     */
-    private function isTranslationActive(): bool
+    private function migrateVariableNamesIfNeeded(): void
     {
-        foreach (VariableCatalog::all() as $definition) {
-            if ($this->Translate($definition->name) !== $definition->name) {
-                return true;
+        $storedVersion = $this->ReadAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION);
+        $appliedLanguage = $this->ReadAttributeString(self::ATTR_NAME_LANGUAGE_APPLIED);
+        $language = $this->variableNameLanguage();
+
+        if ($storedVersion >= self::NAME_MIGRATION_TARGET_VERSION && $appliedLanguage === $language) {
+            return;
+        }
+
+        $this->logNames(sprintf(
+            'Name migration: storedVersion=%d target=%d appliedLanguage=%s effectiveLanguage=%s -> running reset',
+            $storedVersion,
+            self::NAME_MIGRATION_TARGET_VERSION,
+            $appliedLanguage === '' ? '-' : $appliedLanguage,
+            $language,
+        ));
+
+        $this->applyVariableNames(false, 'migration');
+        $this->WriteAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, self::NAME_MIGRATION_TARGET_VERSION);
+        $this->WriteAttributeString(self::ATTR_NAME_LANGUAGE_APPLIED, $language);
+    }
+
+    private function applyVariableNames(bool $overwriteCustomNames, string $trigger): int
+    {
+        $setting = $this->ReadPropertyString(self::PROP_VARIABLE_NAME_LANGUAGE);
+        $systemLanguage = $this->systemLanguage();
+        $language = $this->variableNameLanguage();
+        $german = self::germanTranslations();
+
+        $this->logNames(sprintf(
+            'ResetVariableNames trigger=%s overwriteCustom=%s systemLanguage=%s setting=%s effectiveLanguage=%s localeDe=%d keys',
+            $trigger,
+            $this->yesNo($overwriteCustomNames),
+            $systemLanguage === '' ? '-' : $systemLanguage,
+            $setting,
+            $language,
+            count($german),
+        ));
+        $this->logNames('Translate() samples: ' . implode(', ', array_map(
+            fn (string $name): string => sprintf("'%s' => '%s' (locale.json de: '%s', used: '%s')", $name, $this->Translate($name), $german[$name] ?? '-', $this->localizedText($name)),
+            self::LOG_SAMPLE_NAMES,
+        )));
+        if ($language === self::LANGUAGE_ENGLISH && $setting === self::LANGUAGE_AUTO) {
+            $this->logNames(sprintf(
+                "Effective language is English: Translate() follows the operating system language of the Symcon server ('%s'), not the console language. Set \"Variable name language\" to German in the instance configuration.",
+                $systemLanguage,
+            ));
+        }
+
+        $family = $this->configuredFamily();
+        if ($family === null) {
+            $this->logNames(sprintf("No device family for DeviceType '%s' -> nothing renamed", $this->configuredDeviceType()));
+
+            return 0;
+        }
+
+        $definitions = VariableCatalog::forFamily($family);
+        $renamed = [];
+        $customKept = [];
+        $missing = [];
+        $alreadyCorrect = 0;
+        foreach ($definitions as $definition) {
+            $varId = $this->findObjectIdByIdent($definition->ident);
+            if ($varId === false) {
+                $missing[] = $definition->ident;
+
+                continue;
+            }
+
+            $targetName = $this->localizedText($definition->name);
+            $currentName = IPS_GetName($varId);
+            if ($currentName === $targetName) {
+                $alreadyCorrect++;
+
+                continue;
+            }
+
+            $isDefaultName = VariableCatalog::isKnownDefaultName($definition, $currentName, $targetName)
+                || trim($currentName) === ($german[$definition->name] ?? null);
+            if (!$overwriteCustomNames && !$isDefaultName) {
+                $customKept[] = sprintf("%s='%s'", $definition->ident, $currentName);
+
+                continue;
+            }
+
+            IPS_SetName($varId, $targetName);
+            $renamed[] = sprintf("%s '%s' -> '%s'", $definition->ident, $currentName, $targetName);
+        }
+
+        $this->logNames(sprintf(
+            'Result family=%s definitions=%d found=%d renamed=%d alreadyCorrect=%d customKept=%d missingIdent=%d',
+            $family,
+            count($definitions),
+            count($definitions) - count($missing),
+            count($renamed),
+            $alreadyCorrect,
+            count($customKept),
+            count($missing),
+        ));
+        foreach (['Renamed' => $renamed, 'Kept as custom name (not a known default name)' => $customKept, 'Ident not found (variable not created)' => $missing] as $label => $entries) {
+            if ($entries !== []) {
+                $this->logNames($label . ': ' . $this->limitedList($entries));
             }
         }
 
-        return false;
+        return count($renamed);
+    }
+
+    /**
+     * Translate() übersetzt nach der Betriebssystemsprache des Symcon-Servers (IPS_GetSystemLanguage),
+     * nicht nach der Sprache der Konsole. Deshalb wird die Sprache der Variablennamen selbst bestimmt.
+     */
+    private function variableNameLanguage(): string
+    {
+        $setting = $this->ReadPropertyString(self::PROP_VARIABLE_NAME_LANGUAGE);
+        if ($setting === self::LANGUAGE_GERMAN || $setting === self::LANGUAGE_ENGLISH) {
+            return $setting;
+        }
+
+        if (str_starts_with(strtolower($this->systemLanguage()), 'de')) {
+            return self::LANGUAGE_GERMAN;
+        }
+
+        foreach (self::LOG_SAMPLE_NAMES as $name) {
+            if ($this->Translate($name) !== $name) {
+                return self::LANGUAGE_GERMAN;
+            }
+        }
+
+        return self::LANGUAGE_ENGLISH;
+    }
+
+    private function localizedText(string $text): string
+    {
+        if ($this->variableNameLanguage() !== self::LANGUAGE_GERMAN) {
+            return $text;
+        }
+
+        return self::germanTranslations()[$text] ?? $this->Translate($text);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function germanTranslations(): array
+    {
+        static $translations = null;
+        if ($translations === null) {
+            $locale = json_decode((string) @file_get_contents(__DIR__ . '/locale.json'), true);
+            $translations = is_array($locale['translations']['de'] ?? null) ? $locale['translations']['de'] : [];
+        }
+
+        return $translations;
+    }
+
+    private function systemLanguage(): string
+    {
+        return function_exists('IPS_GetSystemLanguage') ? (string) IPS_GetSystemLanguage() : '';
+    }
+
+    private function logNames(string $message): void
+    {
+        IPS_LogMessage(self::LOG_SENDER, sprintf('#%d %s', $this->InstanceID, $message));
+        $this->SendDebug('VariableNames', $message, 0);
+    }
+
+    /**
+     * @param list<string> $entries
+     */
+    private function limitedList(array $entries): string
+    {
+        $shown = array_slice($entries, 0, self::LOG_LIST_LIMIT);
+        $rest = count($entries) - count($shown);
+
+        return implode(', ', $shown) . ($rest > 0 ? sprintf(' (+%d more)', $rest) : '');
+    }
+
+    private function yesNo(bool $value): string
+    {
+        return $value ? 'yes' : 'no';
     }
 
     private function isGroupVisible(string $group): bool
@@ -463,13 +611,13 @@ class JuControlDevice extends IPSModuleStrict
     {
         $legacy = $this->legacySerialNumber();
         if ($legacy === '') {
-            $this->UpdateFormField('ActionResultLabel', 'caption', $this->Translate('No legacy serial number available.'));
+            $this->UpdateFormField('ActionResultLabel', 'caption', $this->localizedText('No legacy serial number available.'));
 
             return;
         }
 
         $this->UpdateFormField('SerialNumber', 'value', $legacy);
-        $this->UpdateFormField('ActionResultLabel', 'caption', $this->Translate('Serial number adopted. Save the configuration to apply it.'));
+        $this->UpdateFormField('ActionResultLabel', 'caption', $this->localizedText('Serial number adopted. Save the configuration to apply it.'));
     }
 
     private function migrationBannerText(): string
@@ -480,10 +628,10 @@ class JuControlDevice extends IPSModuleStrict
 
         $legacy = $this->legacySerialNumber();
         if ($legacy !== '') {
-            return sprintf($this->Translate('Legacy serial number found: %s. Press the adopt button and save.'), $legacy);
+            return sprintf($this->localizedText('Legacy serial number found: %s. Press the adopt button and save.'), $legacy);
         }
 
-        return $this->Translate('Serial number is missing.');
+        return $this->localizedText('Serial number is missing.');
     }
 
     private function legacySerialNumber(): string

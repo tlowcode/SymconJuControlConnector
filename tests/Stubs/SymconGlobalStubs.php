@@ -208,6 +208,22 @@ if (!function_exists('IPS_HasChildren')) {
     }
 }
 
+if (!function_exists('IPS_GetSystemLanguage')) {
+    function IPS_GetSystemLanguage(): string
+    {
+        return SymconRuntime::$systemLanguage;
+    }
+}
+
+if (!function_exists('IPS_LogMessage')) {
+    function IPS_LogMessage(string $Sender, string $Message): bool
+    {
+        SymconRuntime::$logMessages[] = ['sender' => $Sender, 'message' => $Message];
+
+        return true;
+    }
+}
+
 if (!function_exists('IPS_SetHidden')) {
     function IPS_SetHidden(int $ObjectID, bool $Hidden): bool
     {
