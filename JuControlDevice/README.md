@@ -34,6 +34,8 @@ Aktionen werden über das `JuControlCloudGateway` als Befehl gesendet. Eine Vari
 
 Die Optionen **Wasserszenen-Variablen anzeigen** und **Diagnose-Variablen anzeigen** blenden die jeweiligen Variablen aus. Beim Ausblenden werden diese Variablen entfernt. Beim Wieder-Einblenden werden sie neu angelegt.
 
+**Sprache der Variablennamen:** Die Einstellung **Automatisch** richtet sich nach der Betriebssystemsprache des Symcon-Servers, nicht nach der Sprache der Konsole. Läuft der Server mit englischem Betriebssystem (z. B. Docker oder Linux mit `en_US`), entstehen englische Namen. Mit **Deutsch** oder **Englisch** wird die Sprache fest gewählt. Beim Speichern werden Standardnamen in die gewählte Sprache umbenannt, eigene Namen bleiben erhalten. Jeder Lauf wird im Meldungsfenster unter `JuControlDevice` protokolliert.
+
 ### 4. Upgrade von Version 1.x
 
 Bestehende Instanzen behalten ihre Objekt-IDs, Variablen-Idents und Verläufe. Für das Upgrade gilt:
