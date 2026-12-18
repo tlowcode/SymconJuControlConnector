@@ -173,7 +173,7 @@ final class IpsApiContractTest extends TestCase
     public function testModulesOnlyCallRealIpsModuleStrictAndKernelApis(): void
     {
         $modules = array_values(array_filter(
-            ['JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
+            ['JuControlCloudDiscovery', 'JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
             fn (string $dir): bool => is_file($this->repoRoot() . '/' . $dir . '/module.php'),
         ));
 
@@ -214,7 +214,7 @@ final class IpsApiContractTest extends TestCase
     public function testModulePublicMethodsComplyWithIpsExportRules(): void
     {
         $modules = array_values(array_filter(
-            ['JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
+            ['JuControlCloudDiscovery', 'JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
             fn (string $dir): bool => is_file($this->repoRoot() . '/' . $dir . '/module.php'),
         ));
 

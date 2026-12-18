@@ -16,17 +16,22 @@
                 {
                     "caption": "Name",
                     "name": "Name",
-                    "width": "220px"
+                    "width": "200px"
                 },
                 {
                     "caption": "Serial Number",
                     "name": "SerialNumber",
-                    "width": "140px"
+                    "width": "130px"
                 },
                 {
                     "caption": "Device Type",
                     "name": "DeviceType",
-                    "width": "220px"
+                    "width": "200px"
+                },
+                {
+                    "caption": "Family",
+                    "name": "Family",
+                    "width": "150px"
                 },
                 {
                     "caption": "Status",
