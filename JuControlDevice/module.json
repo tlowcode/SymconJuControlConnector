@@ -3,10 +3,17 @@
     "name": "JuControlDevice",
     "type": 3,
     "vendor": "JUDO",
-    "aliases": [],
-    "parentRequirements": [],
+    "aliases": [
+        "JUDO Softener",
+        "JUDO Enthärtungsanlage"
+    ],
+    "parentRequirements": [
+        "{26AC4C0F-64ED-4EA2-991B-ADD19D8D579F}"
+    ],
     "childRequirements": [],
-    "implemented": [],
+    "implemented": [
+        "{20C628B1-B64D-4E42-B73A-ADD96380DCDD}"
+    ],
     "prefix": "JCD",
     "url": "https://github.com/tlowcode/SymconJuControlConnector/tree/master/JuControlDevice#readme"
 }

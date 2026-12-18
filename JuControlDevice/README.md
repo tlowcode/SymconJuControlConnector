@@ -1,132 +1,77 @@
 # JuControlDevice
-Instanz der Enthärtungsanlage.
+Instanz einer JUDO Wasserenthärtungsanlage. Ab Version 2.0 bezieht das Gerät seine Daten über ein `JuControlCloudGateway` und hat keine eigene Anmeldung mehr.
 
 ### Inhaltsverzeichnis
 
 1. [Funktionsumfang](#1-funktionsumfang)
 2. [Voraussetzungen](#2-voraussetzungen)
-3. [Software-Installation](#3-software-installation)
-4. [Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
-5. [Statusvariablen und Profile](#5-statusvariablen-und-profile)
-6. [WebFront](#6-webfront)
-7. [PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+3. [Einrichten der Instanzen in IP-Symcon](#3-einrichten-der-instanzen-in-ip-symcon)
+4. [Upgrade von Version 1.x](#4-upgrade-von-version-1x)
+5. [Status-Codes](#5-status-codes)
+6. [PHP-Befehlsreferenz](#6-php-befehlsreferenz)
 
 ### 1. Funktionsumfang
 
-Stellt die Verbindung zur Judo Wasserenthärtungsanlage her. Die Verbindung läuft über die API des Hersteller (myjudo) mittels Benutzername und Passwort. Aktuell werden folgende Gerätetypen unterstützt:
-* Judo i-soft SAFE+
-* Judo i-soft plus
+Zeigt Zustand, Wasserhärte, Salzvorrat, Wasserszenen, Urlaubs- und Schlafmodus sowie Batterie- und Notstromdaten der Anlage an und steuert sie. Unterstützte Gerätetypen:
+
+* JUDO i-soft safe (0x33, 0x56) und i-soft SAFE+ (0x57)
+* JUDO i-soft K SAFE+ (0x42, 0x51, 0x67), die Variablen entsprechen der Safe-Familie
+* JUDO i-soft plus
+
+Aktionen werden über das `JuControlCloudGateway` als Befehl gesendet. Eine Variable ändert sich erst, wenn der Befehl bestätigt wurde. Die Statusvariablen werden durch Zustandsmeldungen des Gateways aktualisiert.
 
 ### 2. Voraussetzungen
 
-- IP-Symcon ab Version 5.5
+- IP-Symcon ab Version 8.2
+- Eine Instanz `JuControlCloudGateway` mit gültigen Zugangsdaten
 
-### 3. Software-Installation
+### 3. Einrichten der Instanzen in IP-Symcon
 
-Über den Module Store das 'JuControlDevice'-Modul installieren.
+1. Eine Instanz `JuControlCloudGateway` anlegen und Benutzername sowie Passwort eintragen.
+2. Eine Instanz `JuControlDevice` anlegen. Das Gateway wird als übergeordnete Instanz gewählt.
+3. Gerätetyp und Gerätenummer (Seriennummer) eintragen.
+4. Die Konfiguration speichern. Der Status wechselt auf `Aktiv (102)`, sobald Gateway und Gerät erreichbar sind.
 
-### 4. Einrichten der Instanzen in IP-Symcon
+Die Optionen **Wasserszenen-Variablen anzeigen** und **Diagnose-Variablen anzeigen** blenden die jeweiligen Variablen aus. Beim Ausblenden werden diese Variablen entfernt. Beim Wieder-Einblenden werden sie neu angelegt.
 
- Unter 'Instanz hinzufügen' kann das 'JuControlDevice'-Modul mithilfe des Schnellfilters gefunden werden.  
-	- Weitere Informationen zum Hinzufügen von Instanzen in der [Dokumentation der Instanzen](https://www.symcon.de/service/dokumentation/konzepte/instanzen/#Instanz_hinzufügen)
+### 4. Upgrade von Version 1.x
 
-__Konfigurationsseite__:
+Bestehende Instanzen behalten ihre Objekt-IDs, Variablen-Idents und Verläufe. Für das Upgrade gilt:
 
-| Eigenschaft            | Bezeichnung     		    | Beschreibung                                                                                             |
-|------------------------|-----------------------|----------------------------------------------------------------------------------------------------------|
-| Username               | Benutzername        	 | Benutzername des myjudo-Accounts                                                                         |
-| Password               | Passwort      		      | zugehöriges Benutzerpasswort                                                                             |
-| DeviceType             | Gerätetyp		           | Auswahl des Gerätetyps                                                                                   |
-| SerialNumber | Gerätenummer		     | Angabe der Gerätenummer. Falls keine Gerätenummer angegeben ist, wird das erste gefundene Gerät genommen |
-| RefreshRate            | Refreshrate		         | Aktualisierungsintervall in Sekunden                                                                     |
+- Die bisherigen Felder Benutzername, Passwort und Aktualisierungsintervall werden nicht mehr benötigt. Die Zugangsdaten stehen jetzt im Gateway.
+- Ist die Gerätenummer leer, zeigt die Konfiguration einen Hinweis. Ist sie in der Variable `deviceSN` aus Version 1.x vorhanden, kann sie mit **Seriennummer aus Bestandsdaten übernehmen** übernommen werden. Danach speichern.
+- Die Timer `RefreshTimer` und `SleepTimer` aus Version 1.x werden entfernt. Die Abfrage übernimmt das Gateway.
+- Die Funktionen `JCD_Wakeup` und `JCD_SendCommand` sind entfernt. Verwenden Sie stattdessen die Variablen-Aktionen.
+- Die Funktionen `JCD_RefreshData` und `JCD_TestConnection` bleiben erhalten.
 
-### 5. Statusvariablen und Profile
+### 5. Status-Codes
 
-Die Statusvariablen/Kategorien werden automatisch angelegt. Das Löschen einzelner kann zu Fehlfunktionen führen.
+| Code | Bedeutung |
+|------|-----------|
+| 102 | Aktiv |
+| 202 | Falscher Geräte-Typ erkannt |
+| 203 | Das Gerät ist nicht erreichbar |
+| 204 | Gerät nicht gefunden |
+| 205 | Die Angaben sind noch unvollständig (Gerätetyp oder Gerätenummer fehlt) |
+| 206 | Kein Cloud-Gateway verbunden |
+| 207 | Cloud-Gateway nicht erreichbar |
 
-#### Statusvariablen
-
-| Default Name		                 | Ident | Typ     	 | Beschreibung                    |
-|--------------------------------|-------|-----------|---------------------------------|
-| Geräte-ID		                    |       | String	   | Geräte-ID |
-| Geräte-Typ		                   |       | String	   | Geräte-Typ |
-| Status			                      |       | String	   | Aktueller Status |
-| Seriennummer		                 |       | String	   | Seriennummer der Anlage |
-| Ziel-Wasserhärte	              |       | Integer	  | Aktuell eingestellte Zielwasserhärte |
-| Ist-Wasserhärte	               |       | Float		   | Wasserhärte eingangseitig (vom Versorger) |
-| Füllstand Salz	                |       | Integer	  | Aktueller Füllstand des Salzbehälters |
-| Aktueller Durchfluss           |       | Integer	  | Aktueller Wasserdurchfluss |
-| Batteriezustand Notstrommodul  |       | Integer	  | Zustand der Notstromversorgung |
-| Aktive Wasserszene	            |       | Integer	  | Aktiver Wasserszene |
-| SW-Version			                  |       | String	   | Sofware Version Gerätesteuerung |
-| HW-Version			                  |       | String	   | Hardware Version Gerätesteuerung |
-| CCU-Version			                 |       | String	   | CCU Version Gerätesteuerung |
-| Tage bis zur Wartung	          |       | Integer	  | Anzahl der Tage bis zur nächsten Wartung |
-| Notstrommodul verbaut          |       | String	   | Notstrommodul verbaut ja/nein |
-| Gesamt-Durchfluss	             |       | Integer	  | Gesamt-Durchfluss der Anlage seit Inbetriebnahme |
-| Gesamt-Regenerationen          |       | Integer	  | Anzahl der durchgeführten Regenerationen |
-| Gesamt-Wartungen		             |       | Integer	  | Anzahl der durchgeführten Wartungen |
-| Szenen-Wasserhärte Waschen     |       | Integer	  | Ziel-Wasserhärte der Wasserszene "Waschen" |
-| Szenen-Wasserhärte Heizung     |       | Integer	  | Ziel-Wasserhärte der Wasserszene "Heizung" |
-| Szenen-Wasserhärte Bewässerung |       | Integer	  | Ziel-Wasserhärte der Wasserszene "Bewässerung" |
-| Szenen-Wasserhärte Duschen     |       | Integer	  | Ziel-Wasserhärte der Wasserszene "Duschen" |
-| Restlaufzeit Szene			          |       | Integer	  | Aktuelle Restlaufzeit der Wasserszene |
-| Szenen-Wasserhärte Normal		    |       | Integer	  | Ziel-Wasserhärte im Normalbetrieb |
-
-
-#### Profile
-
-| Name | Typ |
-|------|-----|
-| JCD.Days | Integer |
-| JCD.Liter| Integer |
-| JCD.lph | Integer |
-| JCD.Minutes | Integer |
-| JCD.dH_int | Integer |
-| JCD.Hours | Integer |
-| JCD.Minutes.WSMaxPeriodOfUse | Integer |
-| JCD.Liters.WSMaxQuantity | Integer |
-| JCD.lph.WSMaxWaterFlow | Integer |
-| JCD.Waterscene | Integer |
-| JCD.WSHolidayMode | Integer |
-| JCD.kg | Integer |
-| JCD.dH_float | Float |
-| JCD.NoYes | Boolean |
-
-### 6. WebFront
-
-Anzeige der aktuellen Betriebsdaten der Enthärtungsanlage und Möglichkeit Betriebsparameter (bspw. Wasserszene, Resthärten, ...) zu verändern (zur Zeit nur i-soft SAFE+).
-
-### 7. PHP-Befehlsreferenz
-
-`boolean JCD_TestConnection(integer $InstanzID);`
-Testet die Verbindung zum Cloud-Service von Judo.
-
-Beispiel:
-`JCD_TestConnection(12345);`
+### 6. PHP-Befehlsreferenz
 
 `boolean JCD_RefreshData(integer $InstanzID);`
-Aktualisiert die Daten der Anlage manuell.
+Fordert beim Gateway eine Aktualisierung aller Geräte an. Liefert `true`, wenn das Gateway die Anfrage angenommen hat.
+
+`boolean JCD_TestConnection(integer $InstanzID);`
+Prüft die Verbindung über das Gateway. Liefert `true` bei Erfolg.
 
 Beispiel:
-`JCD_RefreshData(12345);`
 
-### 8. Version-History
-20.01.2023
-V1.3
-- Unterstützung mehrerer angemeldeter Geräte
-- Unterstützung des Gerätetyps 'i-soft plus'
+```php
+JCD_RefreshData(12345);
+```
 
-10.12.2022
-V1.2
-- Wasserszenen-Dauer einstellbar
-- Einschalten der Regeneration ermöglicht
-- Robustheit bei unvollständigen Antworten erhöht
+Variablen werden über `RequestAction` gesteuert, zum Beispiel:
 
-02.12.2022
-V1.1 
-- Code cleanup; Translations added
-
-30.11.2022
-V1.0
-- Initial Release for store
+```php
+RequestAction(IPS_GetObjectIDByIdent('waterStop', 12345), true);
+```
