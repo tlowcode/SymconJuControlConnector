@@ -83,9 +83,41 @@ final class LibraryMetadataTest extends TestCase
         $this->assertSame([DataFlow::GUID_GATEWAY_TO_CHILD], $device['implemented']);
 
         $this->assertSame([DataFlow::GUID_CHILD_TO_GATEWAY], $configurator['parentRequirements']);
+        $this->assertSame([DataFlow::GUID_GATEWAY_TO_CHILD], $configurator['implemented']);
         $this->assertSame([], $discovery['parentRequirements']);
         $this->assertSame([], $discovery['childRequirements']);
         $this->assertSame([], $discovery['implemented']);
+    }
+
+    public function testEveryModuleHasSingleLocalizedAliasToAvoidDuplicateAddInstanceEntries(): void
+    {
+        foreach (self::MODULES as $module) {
+            $meta = $this->readModuleJson($module);
+            $aliases = $meta['aliases'] ?? [];
+            $this->assertIsArray($aliases);
+            $this->assertCount(
+                1,
+                $aliases,
+                sprintf('%s/module.json must define exactly one alias so IP-Symcon does not list duplicates in Add Instance', $module),
+            );
+
+            $alias = (string) $aliases[0];
+            $this->assertNotSame('', trim($alias), $module . ' alias must not be empty');
+
+            /** @var array<string, mixed> $locale */
+            $locale = json_decode(
+                (string) file_get_contents($this->repoRoot() . '/' . $module . '/locale.json'),
+                true,
+                512,
+                JSON_THROW_ON_ERROR,
+            );
+            $deTranslations = is_array($locale['translations']['de'] ?? null) ? $locale['translations']['de'] : [];
+            $this->assertArrayHasKey(
+                $alias,
+                $deTranslations,
+                sprintf('%s/locale.json must provide a German translation for alias "%s"', $module, $alias),
+            );
+        }
     }
 
     /**
