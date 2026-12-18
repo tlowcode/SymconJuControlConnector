@@ -1,0 +1,133 @@
+{
+    "elements": [
+        {
+            "type": "ValidationTextBox",
+            "name": "Username",
+            "caption": "Username"
+        },
+        {
+            "type": "PasswordTextBox",
+            "name": "Password",
+            "caption": "Password"
+        },
+        {
+            "type": "NumberSpinner",
+            "name": "RefreshInterval",
+            "caption": "Polling Interval (Seconds, 0 = manual)",
+            "minimum": 0,
+            "maximum": 3600
+        },
+        {
+            "type": "NumberSpinner",
+            "name": "StatsIntervalMinutes",
+            "caption": "Statistics Interval (Minutes, 0 = disabled)",
+            "minimum": 0,
+            "maximum": 1440
+        },
+        {
+            "type": "CheckBox",
+            "name": "EnableOptiSoftRelay",
+            "caption": "Enable OptiSoft Relay (my-judo.com:8124 for i-soft plus)"
+        }
+    ],
+    "actions": [
+        {
+            "type": "RowLayout",
+            "items": [
+                {
+                    "type": "Button",
+                    "caption": "Test Connection",
+                    "onClick": "IPS_RequestAction($id, 'TestConnection', true);"
+                },
+                {
+                    "type": "Button",
+                    "caption": "Poll Now",
+                    "onClick": "IPS_RequestAction($id, 'PollNow', true);"
+                }
+            ]
+        },
+        {
+            "type": "Label",
+            "name": "ActionResultLabel",
+            "caption": ""
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Diagnostics",
+            "items": [
+                {
+                    "type": "Label",
+                    "name": "DiagnosticsSummaryLabel",
+                    "caption": ""
+                },
+                {
+                    "type": "List",
+                    "name": "DetectedDevicesList",
+                    "caption": "Detected Devices",
+                    "rowCount": 4,
+                    "columns": [
+                        {
+                            "caption": "Serial Number",
+                            "name": "serialNumber",
+                            "width": "160px"
+                        },
+                        {
+                            "caption": "Device Type",
+                            "name": "deviceName",
+                            "width": "180px"
+                        },
+                        {
+                            "caption": "Status",
+                            "name": "status",
+                            "width": "120px"
+                        },
+                        {
+                            "caption": "Transport",
+                            "name": "transport",
+                            "width": "auto"
+                        }
+                    ],
+                    "values": []
+                },
+                {
+                    "type": "Button",
+                    "caption": "Generate Anonymized Diagnostic Report",
+                    "onClick": "IPS_RequestAction($id, 'GenerateDiagnosticReport', true);"
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "DiagnosticReportOutput",
+                    "caption": "Anonymized Diagnostic Report (JSON)",
+                    "multiline": true
+                }
+            ]
+        }
+    ],
+    "status": [
+        {
+            "code": 102,
+            "icon": "active",
+            "caption": "Cloud gateway active"
+        },
+        {
+            "code": 201,
+            "icon": "error",
+            "caption": "Authentication failed!"
+        },
+        {
+            "code": 202,
+            "icon": "error",
+            "caption": "JUDO Cloud unreachable!"
+        },
+        {
+            "code": 203,
+            "icon": "error",
+            "caption": "Rate limit or timeout!"
+        },
+        {
+            "code": 205,
+            "icon": "inactive",
+            "caption": "Credentials incomplete"
+        }
+    ]
+}
