@@ -26,6 +26,8 @@ class JuControlDevice extends IPSModuleStrict
     private const PROP_SHOW_DIAGNOSTICS = 'ShowDiagnosticVariables';
 
     private const ATTR_CAPABILITIES = 'KnownCapabilities';
+    private const ATTR_NAME_MIGRATION_VERSION = 'VariableNameMigrationVersion';
+    private const NAME_MIGRATION_TARGET_VERSION = 1;
 
     private const LEGACY_TIMERS = ['RefreshTimer', 'SleepTimer'];
     private const LEGACY_SERIAL_IDENT = 'deviceSN';
@@ -40,6 +42,7 @@ class JuControlDevice extends IPSModuleStrict
         $this->RegisterPropertyBoolean(self::PROP_SHOW_WATERSCENE, true);
         $this->RegisterPropertyBoolean(self::PROP_SHOW_DIAGNOSTICS, true);
         $this->RegisterAttributeString(self::ATTR_CAPABILITIES, '[]');
+        $this->RegisterAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, 0);
 
         $this->RegisterMessage(0, IPS_KERNELMESSAGE);
     }
@@ -81,6 +84,11 @@ class JuControlDevice extends IPSModuleStrict
         }
 
         $this->maintainVariables($family, $this->effectiveCapabilities());
+
+        if ($this->ReadAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION) < self::NAME_MIGRATION_TARGET_VERSION) {
+            $this->ResetVariableNames(false);
+            $this->WriteAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, self::NAME_MIGRATION_TARGET_VERSION);
+        }
 
         if (!$this->HasActiveParent()) {
             $this->SetStatus(self::STATUS_NO_GATEWAY);
@@ -148,6 +156,16 @@ class JuControlDevice extends IPSModuleStrict
 
                 return;
 
+            case 'ResetVariableNames':
+                $updated = $this->ResetVariableNames((bool) $Value);
+                $this->UpdateFormField(
+                    'ActionResultLabel',
+                    'caption',
+                    sprintf($this->Translate('%d variable names updated.'), $updated),
+                );
+
+                return;
+
             default:
                 $this->handleVariableAction($Ident, $Value);
         }
@@ -175,6 +193,37 @@ class JuControlDevice extends IPSModuleStrict
     public function TestConnection(): bool
     {
         return ($this->sendToParent(DataFlow::encodeToParent(DataFlow::ACTION_TEST_CONNECTION))['ok'] ?? false) === true;
+    }
+
+    public function ResetVariableNames(bool $OverwriteCustomNames = false): int
+    {
+        $family = $this->configuredFamily();
+        if ($family === null) {
+            return 0;
+        }
+
+        $updated = 0;
+        foreach (VariableCatalog::forFamily($family) as $definition) {
+            $varId = $this->findObjectIdByIdent($definition->ident);
+            if ($varId === false) {
+                continue;
+            }
+
+            $targetName = $this->Translate($definition->name);
+            $currentName = IPS_GetName($varId);
+            if ($currentName === $targetName) {
+                continue;
+            }
+
+            if (!$OverwriteCustomNames && !VariableCatalog::isKnownDefaultName($definition, $currentName, $targetName)) {
+                continue;
+            }
+
+            IPS_SetName($varId, $targetName);
+            $updated++;
+        }
+
+        return $updated;
     }
 
     private function maintainVariables(string $family, array $capabilities): void

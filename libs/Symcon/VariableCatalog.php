@@ -73,6 +73,77 @@ final class VariableCatalog
     ];
 
     /**
+     * Bekannte historische deutsche Standardnamen (v1.3 und frühere testing-v2-Stände),
+     * damit die Migration sie sicher von benutzerdefinierten Namen unterscheiden kann.
+     *
+     * @var array<string, list<string>>
+     */
+    private const KNOWN_GERMAN_STANDARD_NAMES = [
+        'deviceState' => ['Status'],
+        'inputHardness' => ['Rohwasserhärte', 'Eingangs-Wasserhärte'],
+        'targetHardness' => ['Ziel-Wasserhärte', 'Gewünschte Wasserhärte'],
+        'saltLevel' => ['Salzvorrat'],
+        'rangeSaltPercent' => ['Füllstand Salz'],
+        'rangeSaltDays' => ['Reichweite Salzvorrat'],
+        'currentFlow' => ['Aktueller Durchfluss', 'Wasserdurchfluss'],
+        'wsMaxPeriodOfUse' => ['Max. Entnahmedauer', 'Max. Nutzungsdauer'],
+        'wsMaxQuantity' => ['Max. Entnahmemenge', 'Max. Menge'],
+        'wsMaxWaterFlow' => ['Max. Wasserdurchfluss', 'Max. Durchfluss'],
+        'waterStop' => ['Wasserstop', 'Wasserstopp'],
+        'Regeneration' => ['Regeneration'],
+        'Hardness_Normal' => ["Wasserszenenhärte 'Normal'", "Wasserszene Härte 'Normal'"],
+        'Hardness_Washing' => ["Wasserszenenhärte 'Waschen'", "Wasserszene Härte 'Waschen'"],
+        'Hardness_Heater' => ["Wasserszenenhärte 'Heizungsbefüllung'", "Wasserszene Härte 'Heizung füllen'"],
+        'Hardness_Watering' => ["Wasserszenenhärte 'Gartenbewässerung'", "Wasserszene Härte 'Bewässerung'"],
+        'Hardness_Shower' => ["Wasserszenenhärte 'Duschen'", "Wasserszene Härte 'Duschen'"],
+        'Time_Washing' => ["Wasserszenendauer 'Waschen'", "Wasserszene Zeit 'Waschen'"],
+        'Time_Heater' => ["Wasserszenendauer 'Heizungsbefüllung'", "Wasserszene Zeit 'Heizung füllen'"],
+        'Time_Watering' => ["Wasserszenendauer 'Gartenbewässerung'", "Wasserszene Zeit 'Bewässerung'"],
+        'Time_Shower' => ["Wasserszenendauer 'Duschen'", "Wasserszene Zeit 'Duschen'"],
+        'InstallationDate' => ['Inbetriebnahmedatum', 'Installationsdatum'],
+        'nextServiceDate' => ['Nächste Wartung', 'Nächstes Wartungsdatum'],
+        'totalWater' => ['Gesamtwassermenge', 'Gesamte Wassermenge'],
+        'totalRegeneration' => ['Gesamt-Regenerationszahl', 'Gesamtzahl Regenerationen'],
+        'deviceType' => ['Geräte-Typ', 'Gerätetyp'],
+        'deviceSN' => ['Gerätenummer'],
+        'swVersion' => ['Softwareversion Gerätesteuerung', 'Softwareversion'],
+        'hwVersion' => ['Hardwareversion Gerätesteuerung', 'Hardwareversion'],
+        'activeScene' => ['Aktive Wasserszene'],
+        'deviceID' => ['Geräte-ID', 'Gerätenummer (intern)'],
+        'wsHolidayMode' => ['Urlaubsmodus'],
+        'holiday' => ['Urlaub'],
+        'sleepMode' => ['Sleepmodus', 'Schlafmodus'],
+        'wsSleepModeDuration' => ['Sleepmodusdauer', 'Dauer Schlafmodus'],
+        'batteryState' => ['Batteriezustand', 'Batteriestatus'],
+        'batteryRuntime' => ['Batterielaufzeit (H:MM:SS)'],
+        'ccuVersion' => ['Connectivity-Modul Softwareversion', 'Version Kommunikationsmodul'],
+        'nextService' => ['Nächste Wartung'],
+        'hasEmergencySupply' => ['Notstrommodul', 'Sicherheitsmodul'],
+        'totalService' => ['Anzahl Wartungen'],
+        'remainingTime' => ['Restlaufzeit Szene', 'Restzeit Szene'],
+        'setSaltStock' => ['Salzvorrat setzen'],
+        'leakageReason' => ['Leckage-Grund'],
+        'activeWarning' => ['Aktive Warnung'],
+        'waterToday' => ['Wasserverbrauch heute'],
+        'waterYesterday' => ['Wasserverbrauch gestern'],
+        'upsOnBattery' => ['Notstrom: Batteriebetrieb'],
+        'upsLowBattery' => ['Batterie schwach'],
+        'batteryVoltage' => ['Batteriespannung'],
+        'startBatteryTest' => ['Batterietest starten'],
+        'softWaterTotal' => ['Weichwassermenge gesamt'],
+        'operatingHours' => ['Betriebsstunden'],
+        'requestedServices' => ['Angeforderte Wartungen'],
+        'dataStale' => ['Daten veraltet'],
+        'firmwareUpdateAvailable' => ['Firmware-Update verfügbar'],
+        'hardnessUnit' => ['Härte-Einheit'],
+        'leakageProtectionDisabled' => ['Leckageschutz deaktiviert'],
+        'microLeakAuto' => ['Mikroleckage automatisch'],
+        'microLeakAction' => ['Mikroleckage-Reaktion (schließen)'],
+        'microLeakDetected' => ['Mikroleckage erkannt'],
+        'startMicroLeakTest' => ['Mikroleckage-Test starten'],
+    ];
+
+    /**
      * Reihenfolge entspricht der v1.3-Registrierung. Die ersten 42 Einträge sind die v1.3-Idents
      * (Common 30 + i-soft SAFE+ 12) und behalten Typ und Ident unverändert.
      *
@@ -187,5 +258,15 @@ final class VariableCatalog
         }
 
         return null;
+    }
+
+    public static function isKnownDefaultName(VariableDefinition $definition, string $currentName, string $translatedName): bool
+    {
+        $trimmed = trim($currentName);
+        if ($trimmed === '' || $trimmed === $definition->name || $trimmed === $translatedName || $trimmed === $definition->ident) {
+            return true;
+        }
+
+        return in_array($trimmed, self::KNOWN_GERMAN_STANDARD_NAMES[$definition->ident] ?? [], true);
     }
 }
