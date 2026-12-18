@@ -60,8 +60,15 @@ final class SymconRuntime
     /** @var array<int, bool> */
     public static array $hiddenObjects = [];
 
+    public static string $systemLanguage = 'en_US';
+
+    /** @var list<array{sender: string, message: string}> */
+    public static array $logMessages = [];
+
     public static function reset(int $kernelRunlevel = 10103): void
     {
+        self::$systemLanguage = 'en_US';
+        self::$logMessages = [];
         self::$kernelRunlevel = $kernelRunlevel;
         self::$nextObjectId = 10000;
         self::$instances = [];
