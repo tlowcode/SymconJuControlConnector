@@ -257,6 +257,80 @@ final class IpsApiContractTest extends TestCase
         }
     }
 
+    public function testModuleDataFlowGuidsAreMutuallyCompatibleForAllCompatibleParents(): void
+    {
+        $modulesById = $this->loadModulesById();
+        $this->assertNotEmpty($modulesById);
+
+        foreach ($modulesById as $moduleId => $meta) {
+            $className = $meta['name'];
+            $path = $this->repoRoot() . '/' . $className . '/module.php';
+            if (!is_file($path)) {
+                continue;
+            }
+            require_once $path;
+            $reflection = new ReflectionClass($className);
+            if (!$reflection->hasMethod('GetCompatibleParents') || $reflection->getMethod('GetCompatibleParents')->getDeclaringClass()->getName() !== $className) {
+                continue;
+            }
+
+            /** @var IPSModuleStrict $instance */
+            $instance = $reflection->newInstanceWithoutConstructor();
+            $parents = json_decode($instance->GetCompatibleParents(), true, 512, JSON_THROW_ON_ERROR);
+            $parentIds = is_array($parents['moduleIDs'] ?? null) ? $parents['moduleIDs'] : [];
+            $this->assertNotEmpty($parentIds, sprintf('%s::GetCompatibleParents() returned no moduleIDs', $className));
+
+            foreach ($parentIds as $parentId) {
+                $this->assertArrayHasKey(
+                    $parentId,
+                    $modulesById,
+                    sprintf('%s references unknown parent moduleID %s', $className, $parentId),
+                );
+                $parentMeta = $modulesById[$parentId];
+
+                foreach ($meta['parentRequirements'] as $req) {
+                    $this->assertContains(
+                        $req,
+                        $parentMeta['implemented'],
+                        sprintf('DataFlow mismatch: child %s (%s) requires parent GUID %s not in %s.implemented', $className, $moduleId, $req, $parentMeta['name']),
+                    );
+                }
+
+                foreach ($parentMeta['childRequirements'] as $req) {
+                    $this->assertContains(
+                        $req,
+                        $meta['implemented'],
+                        sprintf('DataFlow mismatch: parent %s (%s) requires child GUID %s not in %s.implemented', $parentMeta['name'], $parentId, $req, $className),
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * @return array<string, array{name: string, parentRequirements: list<string>, childRequirements: list<string>, implemented: list<string>}>
+     */
+    private function loadModulesById(): array
+    {
+        $modules = [];
+        foreach (['JuControlCloudDiscovery', 'JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'] as $dir) {
+            $jsonPath = $this->repoRoot() . '/' . $dir . '/module.json';
+            if (!is_file($jsonPath)) {
+                continue;
+            }
+            /** @var array<string, mixed> $decoded */
+            $decoded = json_decode((string) file_get_contents($jsonPath), true, 512, JSON_THROW_ON_ERROR);
+            $modules[(string) $decoded['id']] = [
+                'name' => (string) $decoded['name'],
+                'parentRequirements' => array_values((array) ($decoded['parentRequirements'] ?? [])),
+                'childRequirements' => array_values((array) ($decoded['childRequirements'] ?? [])),
+                'implemented' => array_values((array) ($decoded['implemented'] ?? [])),
+            ];
+        }
+
+        return $modules;
+    }
+
     private function repoRoot(): string
     {
         return dirname(__DIR__, 3);

@@ -18,6 +18,11 @@ class JuControlConfigurator extends IPSModuleStrict
         ], JSON_THROW_ON_ERROR);
     }
 
+    public function ReceiveData(string $JSONString): string
+    {
+        return '';
+    }
+
     public function GetConfigurationForm(): string
     {
         /** @var array<string, mixed> $form */
