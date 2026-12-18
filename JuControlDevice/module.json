@@ -4,8 +4,7 @@
     "type": 3,
     "vendor": "JUDO",
     "aliases": [
-        "JUDO Softener",
-        "JUDO Enthärtungsanlage"
+        "JUDO Softener"
     ],
     "parentRequirements": [
         "{26AC4C0F-64ED-4EA2-991B-ADD19D8D579F}"

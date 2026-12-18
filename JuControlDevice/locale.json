@@ -1,6 +1,7 @@
 {
     "translations": {
         "de": {
+            "JUDO Softener": "JUDO Enthärtungsanlage",
             "Test Connection": "Teste Verbindung",
             "Update values": "Variablen updaten",
             "Adopt serial number from legacy data": "Seriennummer aus Bestandsdaten übernehmen",

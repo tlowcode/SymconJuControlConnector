@@ -4,8 +4,7 @@
     "type": 1,
     "vendor": "JUDO",
     "aliases": [
-        "JUDO Cloud Gateway",
-        "JuControl Cloud Gateway"
+        "JUDO Cloud Gateway"
     ],
     "parentRequirements": [],
     "childRequirements": [

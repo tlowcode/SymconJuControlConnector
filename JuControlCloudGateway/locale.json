@@ -1,6 +1,7 @@
 {
     "translations": {
         "de": {
+            "JUDO Cloud Gateway": "JUDO Cloud Gateway",
             "Username": "Benutzername",
             "Password": "Passwort",
             "Polling Interval (Seconds, 0 = manual)": "Abrufintervall (Sekunden, 0 = manuell)",
