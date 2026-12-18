@@ -13,9 +13,12 @@ Gerätemodul (`type: 3`, Prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12DA
 | `DeviceType` | String | `0x33` | Gerätetyp (`0x33`, `0x56`, `0x57`, `0x42`, `0x51`, `0x67`, `i-soft plus`) |
 | `ShowWaterSceneConfig` | Boolean | `true` | Wasserszenen-Konfigurationsvariablen anzeigen |
 | `ShowDiagnosticVariables` | Boolean | `true` | Erweiterte Diagnose- und Servicevariablen anzeigen |
+| `VariableNameLanguage` | String | `auto` | Sprache der Variablennamen (`auto`, `de`, `en`) |
 
 ### Variablennamen-Migration & Reset
-- Beim ersten `ApplyChanges()` nach einem Update von v1.x (oder einer früheren `testing-v2`-Version) werden Variablen mit bekannten Standardnamen automatisch auf die deutschen Standardnamen umbenannt. Eigene Nutzernamen bleiben erhalten.
+- Beim ersten `ApplyChanges()` nach einem Update von v1.x (oder einer früheren `testing-v2`-Version) werden Variablen mit bekannten Standardnamen automatisch auf die Standardnamen in der gewählten Sprache umbenannt. Eigene Nutzernamen bleiben erhalten.
+- **Sprache der Variablennamen:** `auto` richtet sich nach der Betriebssystemsprache des Symcon-Servers (`IPS_GetSystemLanguage()`), nicht nach der Sprache der Konsole. Läuft der Server mit englischem Betriebssystem (z. B. Docker oder Linux mit `en_US`), entstehen englische Namen. Mit **Deutsch** oder **Englisch** wird die Sprache fest gewählt. Ändert sich die Sprache, werden Standardnamen beim Speichern umbenannt.
+- Jeder Lauf wird im Meldungsfenster unter `JuControlDevice` protokolliert (Systemsprache, gewählte Sprache, Anzahl umbenannter und übersprungener Variablen mit Grund).
 - Über den Button **„Variablennamen neu setzen“** im Formular lässt sich dies jederzeit wiederholen (Checkbox **„Auch eigene Variablennamen überschreiben“** standardmäßig aus).
 - Variablen mit Kindobjekten (Ereignisse, Skripte, Links) werden beim Ausblenden einer Gruppe nie gelöscht, sondern sicher versteckt (`IPS_SetHidden`) und ihre Aktion deaktiviert.
 
@@ -52,9 +55,12 @@ Device module (`type: 3`, prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12D
 | `DeviceType` | String | `0x33` | Device type (`0x33`, `0x56`, `0x57`, `0x42`, `0x51`, `0x67`, `i-soft plus`) |
 | `ShowWaterSceneConfig` | Boolean | `true` | Show water scene configuration variables |
 | `ShowDiagnosticVariables` | Boolean | `true` | Show extended diagnostic and service variables |
+| `VariableNameLanguage` | String | `auto` | Language of variable names (`auto`, `de`, `en`) |
 
 ### Variable Name Migration & Reset
-- On the first `ApplyChanges()` after upgrading, variables with known default names are automatically renamed to the localized German standard names while preserving custom user-defined names.
+- On the first `ApplyChanges()` after upgrading, variables with known default names are automatically renamed to the standard names in the selected language while preserving custom user-defined names.
+- **Variable name language:** `auto` follows the operating system language of the Symcon server (`IPS_GetSystemLanguage()`), not the console language. On servers with an English OS (e.g. Docker or Linux with `en_US`) names are English. Choose **German** or **English** to fix the language. When the language changes, default names are renamed on save.
+- Every run is logged in the message log under `JuControlDevice` (system language, selected language, renamed and skipped variables with reason).
 - The **“Reset variable names”** button allows re-running this at any time (with an optional **“Also overwrite custom variable names”** checkbox, off by default).
 - Variables with child objects (events, scripts, links) are never deleted when hiding a group; they are safely hidden (`IPS_SetHidden`) and their action is disabled.
 

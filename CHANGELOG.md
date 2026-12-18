@@ -23,7 +23,7 @@ All notable changes to `SymconJuControlConnector` are documented in this file.
 ### Fixed
 - Corrected raw water hardness scaling (`int(raw / 2) + 2`, K3).
 - Corrected holiday active flag (`792/0` bit 0) vs. configured holiday mode (`792/18`, K4) and 2-step holiday start sequence (K5).
-- Variable names stayed English on German systems: the automatic name migration now reruns once (`VariableNameMigrationVersion` 2) and is only marked as done when `Translate()` is actually active in the current context; custom user names stay untouched.
+- Variable names stayed English with a German console: `Translate()` follows the server OS language (`IPS_GetSystemLanguage()`), not the console language. New property `VariableNameLanguage` (`auto`/`de`/`en`); the name migration reruns (`VariableNameMigrationVersion` 3) and whenever the effective language changes, custom user names stay untouched. Name migration and the reset button log their diagnosis to the message log (`JuControlDevice`).
 - Corrected hex encoding for normal hardness (`index=60`/`201`, K1/K2) and sleep duration (`index=171`, K7).
 - Corrected 16-bit LE bitshift bug in `i-soft plus` decoding and MSB-only valve decoding (K9).
 - Eliminated `Regeneration = false` fatal error, missing ident warnings, and secret/token leaks in debug logs.
