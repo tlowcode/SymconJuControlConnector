@@ -1,6 +1,7 @@
 {
     "translations": {
         "de": {
+            "JUDO Cloud Discovery": "JUDO Cloud Suche",
             "Username (myjudo.eu)": "Benutzername (myjudo.eu)",
             "Password": "Passwort",
             "Enable OptiSoft Relay (my-judo.com:8124 for i-soft plus)": "OptiSoft-Relay aktivieren (my-judo.com:8124 für i-soft plus)",

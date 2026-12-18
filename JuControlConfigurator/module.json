@@ -4,8 +4,7 @@
     "type": 4,
     "vendor": "JUDO",
     "aliases": [
-        "JUDO Configurator",
-        "JUDO Konfigurator"
+        "JUDO Configurator"
     ],
     "parentRequirements": [
         "{26AC4C0F-64ED-4EA2-991B-ADD19D8D579F}"
