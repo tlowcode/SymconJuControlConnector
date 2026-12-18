@@ -4,8 +4,7 @@
     "type": 5,
     "vendor": "JUDO",
     "aliases": [
-        "JUDO Cloud Discovery",
-        "JUDO Cloud Suche"
+        "JUDO Cloud Discovery"
     ],
     "parentRequirements": [],
     "childRequirements": [],
