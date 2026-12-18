@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace JuControl\Tests\Integration;
 
 use JuControl\Protocol\DataFlow;
+use JuControl\Tests\Stubs\FakeCloudGateway;
 use JuControl\Tests\Stubs\SymconRuntime;
 use JuControl\Tests\Stubs\TestableCloudDiscovery;
 use JuControl\Tests\Stubs\TestableCloudGateway;
@@ -183,6 +184,147 @@ final class CloudDiscoveryTest extends TestCase
 
         $this->assertTrue($banner['visible']);
         $this->assertStringNotContainsString('WrongPass99', $banner['caption']);
+    }
+
+    public function testAllDiscoveryAndConfiguratorCreateChainsHaveCompatibleDataFlowGuids(): void
+    {
+        $modulesById = $this->loadModuleMetadataById();
+
+        // 1. Discovery create chain for newly discovered account ([Configurator, CloudGateway])
+        $http = new FakeHttpClient();
+        $http->enqueueJson(['status' => 'ok', 'token' => '0123456789abcdef0123456789abcdef']);
+        $http->enqueueJson([
+            'status' => 'ok',
+            'data' => [[
+                'serialnumber' => '12345678',
+                'status' => 'online',
+                'data' => [['dt' => '0x33', 'da' => '0x1', 'data' => []]],
+            ]],
+        ]);
+
+        $discovery = $this->createDiscovery($http);
+        SymconRuntime::setProperty(self::DISCOVERY_ID, 'Username', 'demo@example.com');
+        SymconRuntime::setProperty(self::DISCOVERY_ID, 'Password', 'SuperSecret123');
+        $discovery->ApplyChanges();
+        $discovery->RequestAction('Discover', true);
+
+        $discoveryForm = json_decode($discovery->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $discoveryRows = $this->findAction($discoveryForm, 'CloudAccountsConfigurator')['values'];
+        $this->assertCount(1, $discoveryRows);
+        $this->assertArrayHasKey('create', $discoveryRows[0]);
+        $this->assertCreateChainDataFlowCompatible($discoveryRows[0]['create'], $modulesById);
+
+        // 2. Discovery create chain when Gateway already exists without Configurator
+        $gateway = new TestableCloudGateway(self::GATEWAY_ID);
+        SymconRuntime::registerInstance(self::GATEWAY_ID, $gateway, DataFlow::MODULE_CLOUD_GATEWAY);
+        $gateway->Create();
+        SymconRuntime::setProperty(self::GATEWAY_ID, 'Username', 'existing@example.com');
+        SymconRuntime::setProperty(self::GATEWAY_ID, 'Password', 'secret-pw');
+
+        $discoveryForm2 = json_decode($discovery->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        foreach ($this->findAction($discoveryForm2, 'CloudAccountsConfigurator')['values'] as $row) {
+            if (isset($row['create'])) {
+                $this->assertCreateChainDataFlowCompatible($row['create'], $modulesById);
+            }
+        }
+
+        // 3. Configurator create item (JuControlDevice) connected to its parent (JuControlCloudGateway)
+        $fakeGateway = new FakeCloudGateway();
+        SymconRuntime::registerInstance(self::GATEWAY_ID, $fakeGateway, DataFlow::MODULE_CLOUD_GATEWAY);
+        $fakeGateway->responses[DataFlow::ACTION_GET_DEVICES] = [
+            'ok' => true,
+            'devices' => [[
+                'serialNumber' => '12345678',
+                'deviceType' => '0x33',
+                'deviceName' => 'i-soft safe',
+                'family' => 'softener_safe',
+                'transport' => 'cloud_knm',
+                'online' => true,
+                'supported' => true,
+            ]],
+            'error' => null,
+        ];
+
+        $configurator = new JuControlConfigurator(self::CONFIGURATOR_ID);
+        SymconRuntime::registerInstance(self::CONFIGURATOR_ID, $configurator, DataFlow::MODULE_CONFIGURATOR, self::GATEWAY_ID);
+        $configurator->Create();
+
+        $configuratorForm = json_decode($configurator->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $configuratorRows = $this->findAction($configuratorForm, 'DevicesConfigurator')['values'];
+        $this->assertCount(1, $configuratorRows);
+        $this->assertArrayHasKey('create', $configuratorRows[0]);
+        $this->assertDataFlowPairCompatible(
+            (string) $configuratorRows[0]['create']['moduleID'],
+            DataFlow::MODULE_CLOUD_GATEWAY,
+            $modulesById,
+        );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $chain
+     * @param array<string, array{name: string, parentRequirements: list<string>, childRequirements: list<string>, implemented: list<string>}> $modulesById
+     */
+    private function assertCreateChainDataFlowCompatible(array $chain, array $modulesById): void
+    {
+        $this->assertGreaterThanOrEqual(2, count($chain), 'Expected multi-step create chain');
+        for ($i = 0; $i < count($chain) - 1; $i++) {
+            $childId = (string) ($chain[$i]['moduleID'] ?? '');
+            $parentId = (string) ($chain[$i + 1]['moduleID'] ?? '');
+            $this->assertDataFlowPairCompatible($childId, $parentId, $modulesById);
+        }
+    }
+
+    /**
+     * @param array<string, array{name: string, parentRequirements: list<string>, childRequirements: list<string>, implemented: list<string>}> $modulesById
+     */
+    private function assertDataFlowPairCompatible(string $childId, string $parentId, array $modulesById): void
+    {
+        $this->assertArrayHasKey($childId, $modulesById, 'Unknown child moduleID: ' . $childId);
+        $this->assertArrayHasKey($parentId, $modulesById, 'Unknown parent moduleID: ' . $parentId);
+
+        $child = $modulesById[$childId];
+        $parent = $modulesById[$parentId];
+
+        foreach ($child['parentRequirements'] as $guid) {
+            $this->assertContains(
+                $guid,
+                $parent['implemented'],
+                sprintf('Child %s parentRequirement %s missing in parent %s.implemented', $child['name'], $guid, $parent['name']),
+            );
+        }
+
+        foreach ($parent['childRequirements'] as $guid) {
+            $this->assertContains(
+                $guid,
+                $child['implemented'],
+                sprintf('Parent %s childRequirement %s missing in child %s.implemented', $parent['name'], $guid, $child['name']),
+            );
+        }
+    }
+
+    /**
+     * @return array<string, array{name: string, parentRequirements: list<string>, childRequirements: list<string>, implemented: list<string>}>
+     */
+    private function loadModuleMetadataById(): array
+    {
+        $root = dirname(__DIR__, 2);
+        $modules = [];
+        foreach (['JuControlCloudDiscovery', 'JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'] as $dir) {
+            $path = $root . '/' . $dir . '/module.json';
+            if (!is_file($path)) {
+                continue;
+            }
+            /** @var array<string, mixed> $decoded */
+            $decoded = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+            $modules[(string) $decoded['id']] = [
+                'name' => (string) $decoded['name'],
+                'parentRequirements' => array_values((array) ($decoded['parentRequirements'] ?? [])),
+                'childRequirements' => array_values((array) ($decoded['childRequirements'] ?? [])),
+                'implemented' => array_values((array) ($decoded['implemented'] ?? [])),
+            ];
+        }
+
+        return $modules;
     }
 
     private function createDiscovery(FakeHttpClient $http): TestableCloudDiscovery
