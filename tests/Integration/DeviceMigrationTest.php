@@ -228,6 +228,65 @@ final class DeviceMigrationTest extends TestCase
         $this->assertSame(['auto' => true, 'closeOnLeak' => false], $commands[1]['Value']);
     }
 
+    public function testAutoMigrationRenamesKnownStandardNamesToGermanAndPreservesCustomNames(): void
+    {
+        $de = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/JuControlDevice/locale.json'), true, 512, JSON_THROW_ON_ERROR)['translations']['de'];
+        $device = new class (self::DEVICE_ID, $de) extends JuControlDevice {
+            /** @param array<string, string> $de */
+            public function __construct(int $instanceId, private readonly array $de)
+            {
+                parent::__construct($instanceId);
+            }
+
+            protected function Translate(string $Text): string
+            {
+                return $this->de[$Text] ?? $Text;
+            }
+        };
+
+        SymconRuntime::registerInstance(self::DEVICE_ID, $device, DataFlow::MODULE_DEVICE, self::GATEWAY_ID);
+        $device->Create();
+        SymconRuntime::setProperty(self::DEVICE_ID, 'DeviceType', '0x33');
+        SymconRuntime::setProperty(self::DEVICE_ID, 'SerialNumber', '00000001');
+
+        // Simuliert eine Instanz von einem früheren testing-v2-Stand mit gemischten Namen + eigenem Nutzernamen
+        SymconRuntime::$variables[self::DEVICE_ID]['waterStop'] = [
+            'id' => 61001, 'name' => 'Wasserstopp', 'type' => 0, 'presentation' => [], 'position' => 10, 'value' => false, 'action' => true,
+        ];
+        SymconRuntime::$variables[self::DEVICE_ID]['waterToday'] = [
+            'id' => 61002, 'name' => 'Water today', 'type' => 1, 'presentation' => [], 'position' => 45, 'value' => 120, 'action' => false,
+        ];
+        SymconRuntime::$variables[self::DEVICE_ID]['targetHardness'] = [
+            'id' => 61003, 'name' => 'Meine Wunschhärte Keller', 'type' => 1, 'presentation' => [], 'position' => 2, 'value' => 6, 'action' => false,
+        ];
+
+        $device->ApplyChanges();
+
+        $this->assertSame('Wasserstop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
+        $this->assertSame('Wasserverbrauch heute', SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name']);
+        $this->assertSame('Meine Wunschhärte Keller', SymconRuntime::$variables[self::DEVICE_ID]['targetHardness']['name']);
+        $this->assertSame(1, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
+
+        // Zweites ApplyChanges führt die Auto-Migration nicht erneut aus
+        SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name'] = 'Water today';
+        $device->ApplyChanges();
+        $this->assertSame('Water today', SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name']);
+
+        // Manueller Reset ohne Überschreiben eigener Namen
+        $updated = $device->ResetVariableNames(false);
+        $this->assertSame(1, $updated);
+        $this->assertSame('Wasserverbrauch heute', SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name']);
+        $this->assertSame('Meine Wunschhärte Keller', SymconRuntime::$variables[self::DEVICE_ID]['targetHardness']['name']);
+
+        // Manueller Reset mit Option "eigene Namen überschreiben" über Formular-Aktion
+        $device->RequestAction('ResetVariableNames', true);
+        $this->assertSame('Ziel-Wasserhärte', SymconRuntime::$variables[self::DEVICE_ID]['targetHardness']['name']);
+        $this->assertContains(
+            ['field' => 'ActionResultLabel', 'parameter' => 'caption', 'value' => '1 Variablennamen aktualisiert.'],
+            SymconRuntime::$formFieldUpdates[self::DEVICE_ID],
+        );
+    }
+
     private function device(): JuControlDevice
     {
         return SymconRuntime::$instances[self::DEVICE_ID] instanceof JuControlDevice

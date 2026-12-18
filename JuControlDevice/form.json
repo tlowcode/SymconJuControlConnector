@@ -54,6 +54,17 @@
             "onClick": "IPS_RequestAction($id, 'AdoptSerialNumber', true);"
         },
         {
+            "type": "CheckBox",
+            "name": "OverwriteCustomVariableNames",
+            "caption": "Also overwrite custom variable names",
+            "value": false
+        },
+        {
+            "type": "Button",
+            "caption": "Reset variable names",
+            "onClick": "IPS_RequestAction($id, 'ResetVariableNames', $OverwriteCustomVariableNames);"
+        },
+        {
             "type": "Label",
             "name": "ActionResultLabel",
             "caption": ""
