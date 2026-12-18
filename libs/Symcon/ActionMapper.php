@@ -23,6 +23,32 @@ final class ActionMapper
     ];
 
     /**
+     * Liefert nur die Kontext-Idents, die für die jeweilige Variablen-Aktion tatsächlich benötigt werden.
+     *
+     * @return list<string>
+     */
+    public static function contextIdentsFor(string $ident): array
+    {
+        return match ($ident) {
+            'activeScene' => [
+                'Hardness_Normal',
+                'Hardness_Shower',
+                'Hardness_Heater',
+                'Hardness_Watering',
+                'Hardness_Washing',
+                'Time_Shower',
+                'Time_Heater',
+                'Time_Watering',
+                'Time_Washing',
+            ],
+            'holiday' => ['wsHolidayMode'],
+            'microLeakAuto' => ['microLeakAction'],
+            'microLeakAction' => ['microLeakAuto'],
+            default => [],
+        };
+    }
+
+    /**
      * Übersetzt eine Variablen-Aktion in einen ExecuteCommand-Befehl.
      * Liefert null, wenn keine Geräteaktion nötig ist (z. B. Regeneration = false).
      *

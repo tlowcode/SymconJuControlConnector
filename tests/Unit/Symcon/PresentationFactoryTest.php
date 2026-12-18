@@ -48,9 +48,11 @@ final class PresentationFactoryTest extends TestCase
         $presentation = PresentationFactory::build($definition, static fn (string $text): string => strtoupper($text));
 
         $this->assertSame(VARIABLE_PRESENTATION_ENUMERATION, $presentation['PRESENTATION']);
-        $this->assertCount(5, $presentation['OPTIONS']);
-        $this->assertSame(0, $presentation['OPTIONS'][0]['Value']);
-        $this->assertSame('NORMAL MODE', $presentation['OPTIONS'][0]['Caption']);
+        $this->assertIsString($presentation['OPTIONS']);
+        $options = json_decode($presentation['OPTIONS'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertCount(5, $options);
+        $this->assertSame(0, $options[0]['Value']);
+        $this->assertSame('NORMAL MODE', $options[0]['Caption']);
     }
 
     public function testBooleanYesNoEnumerationUsesBooleanValues(): void
@@ -60,8 +62,10 @@ final class PresentationFactoryTest extends TestCase
 
         $presentation = PresentationFactory::build($definition, static fn (string $text): string => $text);
 
-        $this->assertSame(false, $presentation['OPTIONS'][0]['Value']);
-        $this->assertSame(true, $presentation['OPTIONS'][1]['Value']);
+        $this->assertIsString($presentation['OPTIONS']);
+        $options = json_decode($presentation['OPTIONS'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(false, $options[0]['Value']);
+        $this->assertSame(true, $options[1]['Value']);
     }
 
     public function testDateTimeAndValuePresentations(): void

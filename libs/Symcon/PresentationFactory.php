@@ -32,15 +32,18 @@ final class PresentationFactory
             ],
             VariableCatalog::PRESENTATION_ENUMERATION => [
                 'PRESENTATION' => VARIABLE_PRESENTATION_ENUMERATION,
-                'OPTIONS' => array_map(
-                    static fn (array $option): array => [
-                        'Value' => $option['value'],
-                        'Caption' => $translate($option['caption']),
-                        'IconActive' => false,
-                        'IconValue' => '',
-                        'Color' => -1,
-                    ],
-                    $definition->enumOptions ?? [],
+                'OPTIONS' => json_encode(
+                    array_map(
+                        static fn (array $option): array => [
+                            'Value' => $option['value'],
+                            'Caption' => $translate($option['caption']),
+                            'IconActive' => false,
+                            'IconValue' => '',
+                            'Color' => -1,
+                        ],
+                        $definition->enumOptions ?? [],
+                    ),
+                    JSON_THROW_ON_ERROR,
                 ),
             ],
             VariableCatalog::PRESENTATION_DATE_TIME => [
