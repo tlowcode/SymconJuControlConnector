@@ -107,6 +107,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
             $this->RegisterProfileInteger('JCD.kg', '', '', ' kg', 0, 0, 0);
             $this->RegisterProfileInteger("JCD.Liter", "Wave", "", $this->Translate(' liters'), 0, 99999999, 1);
             $this->RegisterProfileInteger('JCD.Minutes.WSMaxPeriodOfUse', 'Clock', '', $this->Translate(' minutes'), 0, 600, 10);
+            $this->RegisterProfileInteger('JCD.Hours', 'Clock', '', $this->Translate(' hours'), 0, 10, 1);
             $this->RegisterProfileInteger('JCD.Waterscene', "Drops", "", "", 0, 4, 0);
             $this->RegisterProfileInteger('JCD.Liters.WSMaxQuantity', '', '', " l", 0, 3000, 100);
             $this->RegisterProfileInteger('JCD.lph.WSMaxWaterFlow', '', '', " l/h", 0, 5000, 100);
@@ -169,7 +170,6 @@ require_once __DIR__ . '/../libs/WebClient.php';
             if ($deviceType === self::DT_I_SOFT_SAFE_PLUS) {
                 //i-soft safe profiles
                 $this->RegisterProfileInteger("JCD.Minutes", "Clock", "", $this->Translate(' minutes'), 0, 0, 0);
-                $this->RegisterProfileInteger("JCD.Hours", "Clock", "", $this->Translate(' hours'), 0, 10, 1);
                 $this->RegisterProfileInteger('JCD.WSHolidayMode', '', '', '', 0, 3, 0);
                 IPS_SetVariableProfileAssociation('JCD.WSHolidayMode', 0, $this->Translate('no holiday mode'), '', -1);
                 IPS_SetVariableProfileAssociation('JCD.WSHolidayMode', 1, $this->Translate('Holiday mode 1'), '', -1);
@@ -399,9 +399,13 @@ require_once __DIR__ . '/../libs/WebClient.php';
             }
         }
 
-        private function isResponseOK(string $response): bool{
+        private function isResponseOK(string|false $response): bool
+        {
+            if ($response === false) {
+                return false;
+            }
             $json = json_decode($response, true);
-            return (isset($json['status']) && ($json['status'] === 'ok'));
+            return is_array($json) && isset($json['status']) && ($json['status'] === 'ok');
         }
 		/* wird aufgerufen, wenn eine Variable geändert wird */
 		public function RequestAction($Ident, $Value) {
@@ -475,7 +479,10 @@ require_once __DIR__ . '/../libs/WebClient.php';
 					break;
                 case self::VAR_IDENT_WATERSTOP_HOLIDAYMODE:
                     $deviceData = json_decode($this->ReadAttributeString(self::ATTR_DEVICEDATA), true);
-                    $wsUrlaub = str_pad(decbin($this->getInValue($deviceData, 792, 18)), 8, '0', STR_PAD_LEFT);
+                    if (!is_array($deviceData)) {
+                        $deviceData = [];
+                    }
+                    $wsUrlaub = str_pad(decbin((int) $this->getInValue($deviceData, 792, 18)), 8, '0', STR_PAD_LEFT);
                     switch ($Value) {
                         case 1:
                             $wsUrlaub[6] = '1';
@@ -518,8 +525,11 @@ require_once __DIR__ . '/../libs/WebClient.php';
 
                 case self::VAR_IDENT_REGENERATION:
                     //die Regeneration lässt sich nur einschalten, nicht ausschalten
-                    if ($Value){
+                    if ($Value) {
                         $command = "write%20data&dt=0x33&index=65&data=&da=0x1";
+                    } else {
+                        $this->SendDebug(__FUNCTION__, 'Regeneration can only be started, not stopped.', 0);
+                        return;
                     }
                     $strSerialnumber = '&serial_number=';
                     break;
@@ -597,14 +607,18 @@ require_once __DIR__ . '/../libs/WebClient.php';
                 $wc = new WebClient();
 				$response = $wc->Navigate($deviceCommandUrl);
 
-                $json = json_decode($response, false);
-				$this->SendDebug(__FUNCTION__, 'Received response from API: '. $response, 0);
-
-				if($this->isResponseOK($response)) {
-					$this->SetValue($Ident, $Value);
-				} else {
+				if ($response === false) {
 					$this->SendDebug(__FUNCTION__, 'Error during request to JuControl API', 0);
                     $this->LogMessage('Error during request to JuControl API', KL_ERROR);
+				} else {
+					$this->SendDebug(__FUNCTION__, 'Received response from API: '. $response, 0);
+
+					if ($this->isResponseOK($response)) {
+						$this->SetValue($Ident, $Value);
+					} else {
+						$this->SendDebug(__FUNCTION__, 'Error during request to JuControl API', 0);
+                        $this->LogMessage('Error during request to JuControl API', KL_ERROR);
+					}
 				}
 			} else {
                 trigger_error(__FUNCTION__ .': no command set', E_USER_ERROR);
@@ -651,7 +665,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
 
         private function dezimal2x8bitTo16bitDez(int $dez0, int $dez1): int
         {
-            return bindec(decbin($dez0).decbin($dez1));
+            return (($dez0 & 0xFF) << 8) | ($dez1 & 0xFF);
         }
         private function RefreshData_iSoftPlus(array $device): void
         {
@@ -674,10 +688,10 @@ require_once __DIR__ . '/../libs/WebClient.php';
             $this->updateIfNecessary((int) $device['data']['Tableread 1'][0] === 1,self::VAR_IDENT_REGENERATION);
 
             /* Count regeneration */
-            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez($device['data']['Tableread 1'][31], $device['data']['Tableread 1'][30]),self::VAR_IDENT_TOTAL_REGENERATION);
+            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez((int) $device['data']['Tableread 1'][31], (int) $device['data']['Tableread 1'][30]), self::VAR_IDENT_TOTAL_REGENERATION);
 
             /* currentFlow */
-            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez($device['data']['Tableread 2'][11], $device['data']['Tableread 2'][10]),self::VAR_IDENT_CURRENTFLOW);
+            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez((int) $device['data']['Tableread 2'][11], (int) $device['data']['Tableread 2'][10]), self::VAR_IDENT_CURRENTFLOW);
 
             /* Total water*/
             $this->updateIfNecessary((int) explode(' ', trim($device['data']['water total']))[0], self::VAR_IDENT_TOTAL_WATER);
@@ -695,13 +709,13 @@ require_once __DIR__ . '/../libs/WebClient.php';
             }
 
             //Max Entnahmezeit
-            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez($device['data']['Tableread 2'][17], $device['data']['Tableread 2'][16]), self::VAR_IDENT_WATERSTOP_MAXPERIODOFUSE);
+            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez((int) $device['data']['Tableread 2'][17], (int) $device['data']['Tableread 2'][16]), self::VAR_IDENT_WATERSTOP_MAXPERIODOFUSE);
 
             //Max Menge
-            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez($device['data']['Tableread 2'][15], $device['data']['Tableread 2'][14]), self::VAR_IDENT_WATERSTOP_MAXQUANTITY);
+            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez((int) $device['data']['Tableread 2'][15], (int) $device['data']['Tableread 2'][14]), self::VAR_IDENT_WATERSTOP_MAXQUANTITY);
 
             //Max Durchfluss
-            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez($device['data']['Tableread 2'][13], $device['data']['Tableread 2'][12]), self::VAR_IDENT_WATERSTOP_MAXWATERFLOW);
+            $this->updateIfNecessary($this->dezimal2x8bitTo16bitDez((int) $device['data']['Tableread 2'][13], (int) $device['data']['Tableread 2'][12]), self::VAR_IDENT_WATERSTOP_MAXWATERFLOW);
 
             /* water stop */
             $this->updateIfNecessary((bool) $device['data']['Tableread 2'][0], self::VAR_IDENT_WATERSTOP);
@@ -711,9 +725,10 @@ require_once __DIR__ . '/../libs/WebClient.php';
 
             /* service date */
             if ($device['data']['service date'] === '0'){
-                $serviceResponse = json_decode($this->SendCommand(self::SERVER_JUDO, ['group'   => 'contract',
-                                                                                      'command' => 'service date']), true);
-                if (isset($serviceResponse['data'])){
+                $serviceRawResponse = $this->SendCommand(self::SERVER_JUDO, ['group'   => 'contract',
+                                                                             'command' => 'service date']);
+                $serviceResponse = ($serviceRawResponse !== false) ? json_decode($serviceRawResponse, true) : null;
+                if (is_array($serviceResponse) && isset($serviceResponse['data'])){
                     $lastService = (int) $serviceResponse['data'];
                     if ($lastService === 0){
                         $nextServiceDate = strtotime('+ 1 year', (int) $device['data']['init date']) ;
@@ -865,7 +880,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
             $this->updateIfNecessary($standbyMode > 0, self::VAR_IDENT_SLEEPMODE);
 
             //Urlaub
-            $wsUrlaub = str_pad(decbin($this->getInValue($deviceData, 792, 18)), 8, '0', STR_PAD_LEFT);
+            $wsUrlaub = str_pad(decbin((int) $this->getInValue($deviceData, 792, 18)), 8, '0', STR_PAD_LEFT);
 
             $urlaubsmodusSelectValue = 0;
             switch ('1') {
@@ -880,6 +895,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
                     break;
             }
             $this->updateIfNecessary($urlaubsmodusSelectValue, self::VAR_IDENT_WATERSTOP_HOLIDAYMODE);
+            $this->updateIfNecessary($urlaubsmodusSelectValue > 0, self::VAR_IDENT_HOLIDAY);
 
             //Sleepmoduszeit
             $sleepmodusZeit = $this->getInValue($deviceData, 792, 19);
