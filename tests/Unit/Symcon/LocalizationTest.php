@@ -128,7 +128,7 @@ final class LocalizationTest extends TestCase
     public function testAllModuleFormsAndTranslateCallsHaveGermanTranslations(): void
     {
         $modules = array_values(array_filter(
-            ['JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
+            ['JuControlCloudDiscovery', 'JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
             fn (string $dir): bool => is_dir($this->repoRoot() . '/' . $dir),
         ));
 

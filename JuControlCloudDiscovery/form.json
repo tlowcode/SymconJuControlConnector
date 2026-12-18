@@ -1,0 +1,62 @@
+{
+    "elements": [
+        {
+            "type": "ValidationTextBox",
+            "name": "Username",
+            "caption": "Username (myjudo.eu)"
+        },
+        {
+            "type": "PasswordTextBox",
+            "name": "Password",
+            "caption": "Password"
+        },
+        {
+            "type": "CheckBox",
+            "name": "EnableOptiSoftRelay",
+            "caption": "Enable OptiSoft Relay (my-judo.com:8124 for i-soft plus)"
+        }
+    ],
+    "actions": [
+        {
+            "type": "Label",
+            "name": "StatusBanner",
+            "caption": "",
+            "visible": false
+        },
+        {
+            "type": "Configurator",
+            "name": "CloudAccountsConfigurator",
+            "caption": "Discovered JUDO Cloud Accounts",
+            "delete": false,
+            "columns": [
+                {
+                    "caption": "Account",
+                    "name": "Name",
+                    "width": "220px"
+                },
+                {
+                    "caption": "Detected Devices",
+                    "name": "Devices",
+                    "width": "320px"
+                },
+                {
+                    "caption": "Status",
+                    "name": "Status",
+                    "width": "180px"
+                },
+                {
+                    "caption": "Gateway",
+                    "name": "GatewayID",
+                    "width": "120px"
+                }
+            ],
+            "values": []
+        },
+        {
+            "type": "Button",
+            "caption": "Search JUDO Cloud",
+            "onClick": "IPS_RequestAction($id, 'Discover', true);"
+        }
+    ],
+    "status": []
+}

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/autoload.php';
 
+use JuControl\Domain\DeviceFamily;
 use JuControl\Domain\DeviceTypeRegistry;
+use JuControl\Domain\TransportType;
 use JuControl\Protocol\DataFlow;
 use JuControl\Symcon\VariableCatalog;
 
@@ -64,8 +66,13 @@ class JuControlConfigurator extends IPSModuleStrict
     private function buildConfiguratorData(bool $forceRefresh): array
     {
         if (!$this->HasActiveParent()) {
+            $gateways = IPS_GetInstanceListByModuleID(DataFlow::MODULE_CLOUD_GATEWAY);
+            $banner = $gateways === []
+                ? $this->Translate('No gateway found. Use Change Gateway to create a JuControlCloudGateway or run JuControlCloudDiscovery.')
+                : $this->Translate('No active gateway connected. Please connect a JuControlCloudGateway as parent instance.');
+
             return [
-                'banner' => $this->Translate('No active gateway connected. Please connect a JuControlCloudGateway as parent instance.'),
+                'banner' => $banner,
                 'values' => [],
             ];
         }
@@ -115,18 +122,27 @@ class JuControlConfigurator extends IPSModuleStrict
             $name = $definition->name;
         }
 
-        $deviceTypeLabel = $typeCode !== ''
+        $deviceTypeLabel = ($typeCode !== '' && strtolower($definition->name) !== strtolower($typeCode))
             ? sprintf('%s (%s)', $definition->name, $typeCode)
             : $definition->name;
 
+        $familyLabel = $this->formatFamily($definition->family);
+
         $online = (bool) ($device['online'] ?? false);
-        $statusLabel = !$supported
-            ? $this->Translate('Not supported (planned)')
-            : ($online ? $this->Translate('Online') : $this->Translate('Offline'));
+        if (!$supported) {
+            $statusLabel = $definition->family === DeviceFamily::Unknown
+                ? $this->Translate('Unknown device type')
+                : $this->Translate('Not supported (planned)');
+        } else {
+            $statusLabel = $online ? $this->Translate('Online') : $this->Translate('Offline');
+        }
 
         $transportLabel = match ((string) ($device['transport'] ?? '')) {
-            'cloud_myjudo_eu', 'cloud_myjudo_com' => $this->Translate('Cloud'),
-            'local_rest' => $this->Translate('Local (REST)'),
+            TransportType::CloudKnm->value,
+            TransportType::CloudOptisoft->value,
+            'cloud_myjudo_eu',
+            'cloud_myjudo_com' => $this->Translate('Cloud'),
+            TransportType::LocalRest->value => $this->Translate('Local (REST)'),
             default => $this->Translate('Unknown'),
         };
 
@@ -134,6 +150,7 @@ class JuControlConfigurator extends IPSModuleStrict
             'Name' => $name,
             'SerialNumber' => $serial,
             'DeviceType' => $deviceTypeLabel,
+            'Family' => $familyLabel,
             'Status' => $statusLabel,
             'Transport' => $transportLabel,
             'instanceID' => $existingBySerial[$serial] ?? 0,
@@ -150,6 +167,22 @@ class JuControlConfigurator extends IPSModuleStrict
         }
 
         return $row;
+    }
+
+    private function formatFamily(DeviceFamily $family): string
+    {
+        return match ($family) {
+            DeviceFamily::SoftenerSafe => 'i-soft SAFE',
+            DeviceFamily::SoftenerKSafe => 'i-soft K SAFE+',
+            DeviceFamily::SoftenerBasic => 'i-soft',
+            DeviceFamily::SoftenerProCloud => 'i-soft PRO',
+            DeviceFamily::OptiSoftPlus => 'i-soft plus',
+            DeviceFamily::Softwell => 'SOFTwell',
+            DeviceFamily::LeakageZewa => $this->Translate('Leakage guard (ZEWA)'),
+            DeviceFamily::DosingPump => $this->Translate('Dosing pump (i-dos)'),
+            DeviceFamily::Specialty => $this->Translate('Specialty device'),
+            DeviceFamily::Unknown => $this->Translate('Unknown'),
+        };
     }
 
     /**

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace JuControl\Tests\Integration;
 
+use JuControl\Domain\TransportType;
 use JuControl\Protocol\DataFlow;
 use JuControl\Tests\Stubs\FakeCloudGateway;
 use JuControl\Tests\Stubs\SymconRuntime;
 use JuControlConfigurator;
 use JuControlDevice;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 
 final class ConfiguratorTest extends TestCase
 {
@@ -32,7 +34,7 @@ final class ConfiguratorTest extends TestCase
         $this->assertSame([DataFlow::MODULE_CLOUD_GATEWAY], $parents['moduleIDs']);
     }
 
-    public function testWithoutParentShowsHintBannerAndEmptyList(): void
+    public function testWithoutParentAndNoGatewayShowsDiscoveryHint(): void
     {
         $configurator = $this->createConfigurator(0);
 
@@ -41,8 +43,20 @@ final class ConfiguratorTest extends TestCase
         $list = $this->findAction($form, 'DevicesConfigurator');
 
         $this->assertTrue($banner['visible']);
-        $this->assertNotSame('', $banner['caption']);
+        $this->assertStringContainsString('JuControlCloudDiscovery', $banner['caption']);
         $this->assertSame([], $list['values']);
+    }
+
+    public function testWithoutParentButExistingGatewayShowsConnectHint(): void
+    {
+        $this->registerGateway(self::GATEWAY_A);
+        $configurator = $this->createConfigurator(0);
+
+        $form = json_decode($configurator->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $banner = $this->findAction($form, 'StatusBanner');
+
+        $this->assertTrue($banner['visible']);
+        $this->assertStringContainsString('parent instance', $banner['caption']);
     }
 
     public function testEmptyDeviceListReturnsNoValuesAndHiddenBanner(): void
@@ -63,7 +77,7 @@ final class ConfiguratorTest extends TestCase
         $this->assertSame([], $list['values']);
     }
 
-    public function testMultiDeviceListMatchesSameParentOnlyAndMarksUnsupportedDevices(): void
+    public function testMultiDeviceListMatchesSameParentOnlyAndDisplaysAllRegistryTypesCleanly(): void
     {
         $gatewayA = $this->registerGateway(self::GATEWAY_A);
         $this->registerGateway(self::GATEWAY_B);
@@ -80,8 +94,8 @@ final class ConfiguratorTest extends TestCase
                     'serialNumber' => '10000001',
                     'deviceType' => '0x57',
                     'deviceName' => 'Keller Enthärter',
-                    'family' => 'isoft_safe',
-                    'transport' => 'cloud_myjudo_eu',
+                    'family' => 'softener_safe',
+                    'transport' => TransportType::CloudKnm->value,
                     'online' => true,
                     'supported' => true,
                 ],
@@ -89,8 +103,8 @@ final class ConfiguratorTest extends TestCase
                     'serialNumber' => '10000002',
                     'deviceType' => 'i-soft plus',
                     'deviceName' => '',
-                    'family' => 'isoft_plus',
-                    'transport' => 'cloud_myjudo_com',
+                    'family' => 'optisoft_plus',
+                    'transport' => TransportType::CloudOptisoft->value,
                     'online' => false,
                     'supported' => true,
                 ],
@@ -98,8 +112,26 @@ final class ConfiguratorTest extends TestCase
                     'serialNumber' => '10000003',
                     'deviceType' => '0x58',
                     'deviceName' => 'i-soft PRO',
-                    'family' => 'isoft_pro',
-                    'transport' => 'cloud_myjudo_eu',
+                    'family' => 'softener_pro_cloud',
+                    'transport' => TransportType::CloudKnm->value,
+                    'online' => true,
+                    'supported' => false,
+                ],
+                [
+                    'serialNumber' => '10000004',
+                    'deviceType' => '0x44',
+                    'deviceName' => 'ZEWA i-SAFE',
+                    'family' => 'leakage_zewa',
+                    'transport' => TransportType::LocalRest->value,
+                    'online' => true,
+                    'supported' => false,
+                ],
+                [
+                    'serialNumber' => '10000005',
+                    'deviceType' => '0x99',
+                    'deviceName' => '',
+                    'family' => 'unknown',
+                    'transport' => TransportType::CloudKnm->value,
                     'online' => true,
                     'supported' => false,
                 ],
@@ -108,15 +140,31 @@ final class ConfiguratorTest extends TestCase
         ];
 
         $configurator = $this->createConfigurator(self::GATEWAY_A);
-        $form = json_decode($configurator->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $formJson = $configurator->GetConfigurationForm();
+        $form = json_decode($formJson, true, 512, JSON_THROW_ON_ERROR);
         $values = $this->findAction($form, 'DevicesConfigurator')['values'];
 
-        $this->assertCount(3, $values);
+        // Verify raw JSON serializes every create.configuration as a JSON object ({})
+        $formObject = json_decode($formJson, false, 512, JSON_THROW_ON_ERROR);
+        foreach ($formObject->actions as $action) {
+            if (($action->name ?? '') !== 'DevicesConfigurator') {
+                continue;
+            }
+            foreach ($action->values as $row) {
+                if (isset($row->create)) {
+                    $this->assertInstanceOf(stdClass::class, $row->create);
+                    $this->assertInstanceOf(stdClass::class, $row->create->configuration);
+                }
+            }
+        }
+
+        $this->assertCount(5, $values);
 
         // 1. i-soft SAFE+ (0x57), already exists on Gateway A
         $this->assertSame('Keller Enthärter', $values[0]['Name']);
         $this->assertSame('10000001', $values[0]['SerialNumber']);
         $this->assertSame('i-soft SAFE+ (0x57)', $values[0]['DeviceType']);
+        $this->assertSame('i-soft SAFE', $values[0]['Family']);
         $this->assertSame('Online', $values[0]['Status']);
         $this->assertSame('Cloud', $values[0]['Transport']);
         $this->assertSame(201, $values[0]['instanceID']);
@@ -128,10 +176,11 @@ final class ConfiguratorTest extends TestCase
             ],
         ], $values[0]['create']);
 
-        // 2. i-soft plus, exists only on Gateway B -> instanceID must be 0
+        // 2. i-soft plus, exists only on Gateway B -> instanceID must be 0, no duplicate type suffix
         $this->assertSame('i-soft plus', $values[1]['Name']);
         $this->assertSame('10000002', $values[1]['SerialNumber']);
-        $this->assertSame('i-soft plus (i-soft plus)', $values[1]['DeviceType']);
+        $this->assertSame('i-soft plus', $values[1]['DeviceType']);
+        $this->assertSame('i-soft plus', $values[1]['Family']);
         $this->assertSame('Offline', $values[1]['Status']);
         $this->assertSame('Cloud', $values[1]['Transport']);
         $this->assertSame(0, $values[1]['instanceID']);
@@ -147,9 +196,24 @@ final class ConfiguratorTest extends TestCase
         $this->assertSame('i-soft PRO', $values[2]['Name']);
         $this->assertSame('10000003', $values[2]['SerialNumber']);
         $this->assertSame('i-soft PRO (0x58)', $values[2]['DeviceType']);
+        $this->assertSame('i-soft PRO', $values[2]['Family']);
         $this->assertSame('Not supported (planned)', $values[2]['Status']);
+        $this->assertSame('Cloud', $values[2]['Transport']);
         $this->assertSame(0, $values[2]['instanceID']);
         $this->assertArrayNotHasKey('create', $values[2]);
+
+        // 4. ZEWA i-SAFE (0x44), local REST transport
+        $this->assertSame('ZEWA i-SAFE (0x44)', $values[3]['DeviceType']);
+        $this->assertSame('Leakage guard (ZEWA)', $values[3]['Family']);
+        $this->assertSame('Not supported (planned)', $values[3]['Status']);
+        $this->assertSame('Local (REST)', $values[3]['Transport']);
+        $this->assertArrayNotHasKey('create', $values[3]);
+
+        // 5. Unknown device type (0x99)
+        $this->assertSame('0x99', $values[4]['DeviceType']);
+        $this->assertSame('Unknown', $values[4]['Family']);
+        $this->assertSame('Unknown device type', $values[4]['Status']);
+        $this->assertArrayNotHasKey('create', $values[4]);
     }
 
     public function testReloadActionForcesRefreshAndUpdatesFormFields(): void
@@ -162,8 +226,8 @@ final class ConfiguratorTest extends TestCase
                     'serialNumber' => '10000010',
                     'deviceType' => '0x33',
                     'deviceName' => 'i-soft safe',
-                    'family' => 'isoft_safe',
-                    'transport' => 'cloud_myjudo_eu',
+                    'family' => 'softener_safe',
+                    'transport' => TransportType::CloudKnm->value,
                     'online' => true,
                     'supported' => true,
                 ],
@@ -188,6 +252,7 @@ final class ConfiguratorTest extends TestCase
         $decoded = json_decode((string) $valuesUpdate[0]['value'], true, 512, JSON_THROW_ON_ERROR);
         $this->assertCount(1, $decoded);
         $this->assertSame('10000010', $decoded[0]['SerialNumber']);
+        $this->assertSame('Cloud', $decoded[0]['Transport']);
     }
 
     private function registerGateway(int $id): FakeCloudGateway

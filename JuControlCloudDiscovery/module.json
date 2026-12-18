@@ -1,0 +1,14 @@
+{
+    "id": "{A5C1F42D-8B6E-49A1-9E3B-6D2C8A7F1E40}",
+    "name": "JuControlCloudDiscovery",
+    "type": 5,
+    "vendor": "JUDO",
+    "aliases": [
+        "JUDO Cloud Discovery"
+    ],
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "JCDD",
+    "url": "https://github.com/tlowcode/SymconJuControlConnector/tree/master/JuControlCloudDiscovery#readme"
+}
