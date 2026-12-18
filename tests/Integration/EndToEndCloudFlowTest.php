@@ -44,12 +44,14 @@ final class EndToEndCloudFlowTest extends TestCase
         // 1. Poll(): KNM login + get device data
         $http->enqueueJson(['status' => 'ok', 'token' => 'knm-tok']);
         $http->enqueueJson($safeFixture);
-        // 2. Poll(): lazy OptiSoft login + disconnect + connect + combined data for i-soft plus (00000001)
+        // 2. Poll(): lazy OptiSoft login + disconnect + connect + combined data + service date fallback + get_optisoft_waterscene
         $http->enqueueJson(['status' => 'ok', 'token' => 'judo-tok']);
         $http->enqueueJson(['status' => 'ok']);
         $http->enqueueJson(['status' => 'ok']);
         $http->enqueueJson($plusFixture);
-        // 3. ExecuteCommand from SAFE+ device (waterStop = true)
+        $http->enqueueJson(['status' => 'ok', 'data' => '0']);
+        $http->enqueueJson(['status' => 'ok', 'data' => ['waterscene' => 'shower']]);
+        // 3. ExecuteCommand from SAFE+ device (waterStop = true) + i-soft plus device (Hardness_Shower = 4)
         $http->enqueueJson(['status' => 'ok', 'token' => 'knm-tok']);
         $http->enqueueJson(['status' => 'ok']);
 
@@ -117,6 +119,12 @@ final class EndToEndCloudFlowTest extends TestCase
         $safeDevice->RequestAction('waterStop', true);
         $this->assertTrue(SymconRuntime::$variables[self::SAFE_DEVICE_ID]['waterStop']['value']);
         $this->assertFalse(SymconRuntime::$variables[self::PLUS_DEVICE_ID]['waterStop']['value']);
+
+        // Command from i-soft plus device (Hardness_Shower -> set_scene_hardness) flows through Gateway -> myjudo.eu
+        $plusDevice->RequestAction('Hardness_Shower', 4);
+        $this->assertSame(4, SymconRuntime::$variables[self::PLUS_DEVICE_ID]['Hardness_Shower']['value']);
+        $this->assertSame(1, SymconRuntime::$variables[self::PLUS_DEVICE_ID]['activeScene']['value']);
+        $this->assertSame(strtotime('+1 year', 1642204800), SymconRuntime::$variables[self::PLUS_DEVICE_ID]['nextServiceDate']['value']);
     }
 
     /**

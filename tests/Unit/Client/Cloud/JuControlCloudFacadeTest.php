@@ -53,18 +53,24 @@ final class JuControlCloudFacadeTest extends TestCase
             'data' => [['dt' => 'i-soft plus']],
         ];
         $euHttp->enqueueJson($multiDeviceData);
+        $euHttp->enqueueJson(['status' => 'ok', 'data' => ['waterscene' => 'shower']]); // get_optisoft_waterscene
 
         $comHttp->enqueueJson(['status' => 'ok', 'token' => 'judo-tok']);
         $comHttp->enqueueJson(['status' => 'ok']); // disconnect
         $comHttp->enqueueJson(['status' => 'ok']); // connect
-        $comHttp->enqueueJson($plusFixture);       // combined data
+        $comHttp->enqueueJson($plusFixture);       // combined data (service date = "0")
+        $comHttp->enqueueJson(['status' => 'ok', 'data' => '0']); // contract / service date fallback
 
         $multiResult = $facade->pollAllDevices();
         $this->assertCount(2, $multiResult['devices']);
         $this->assertNull($multiResult['optisoftError']);
         $this->assertSame(TransportType::CloudKnm, $multiResult['devices'][0]->transport);
         $this->assertSame(TransportType::CloudOptisoft, $multiResult['devices'][1]->transport);
-        $this->assertCount(4, $comHttp->requests);
+        $this->assertSame(WaterScene::Shower->value, $multiResult['devices'][1]->get('activeScene'));
+        $this->assertSame(strtotime('+1 year', 1642204800), $multiResult['devices'][1]->get('nextServiceDate'));
+        $this->assertCount(5, $comHttp->requests);
+        $this->assertStringContainsString('command=get_optisoft_waterscene', $euHttp->requests[3]->url);
+        $this->assertStringContainsString('group=contract&command=service%20date', $comHttp->requests[4]->url);
     }
 
     public function testPort8124OutageDoesNotBreakSafePlusDevices(): void
@@ -226,6 +232,129 @@ final class JuControlCloudFacadeTest extends TestCase
         $this->assertStringNotContainsString('secret-knm-token-xyz', $reportJson);
         $this->assertStringNotContainsString('SECRET-SN-987654', $reportJson);
         $this->assertStringContainsString('serialHash', $reportJson);
+    }
+
+    public function testOptiSoftSetSceneHardnessDispatchesToMyJudoEu(): void
+    {
+        $euHttp = new FakeHttpClient();
+        $euHttp->enqueueJson(['status' => 'ok']);
+        $comHttp = new FakeHttpClient();
+
+        $tokenStore = new TokenStore(tokenKnm: 'knm-tok');
+        $facade = new JuControlCloudFacade(
+            euClient: new MyJudoEuClient($euHttp, $tokenStore, new FakeClock()),
+            comClient: new MyJudoComClient($comHttp, $tokenStore),
+            tokenStore: $tokenStore,
+            username: 'alice',
+            password: 'secret',
+            clock: new FakeClock(),
+        );
+
+        $ok = $facade->executeCommand('00000001', 'i-soft plus', 'set_scene_hardness', [
+            'scene' => 'shower',
+            'hardness' => 4,
+        ]);
+        $this->assertTrue($ok->ok);
+        $this->assertCount(1, $euHttp->requests);
+        $this->assertCount(0, $comHttp->requests);
+        $this->assertStringContainsString('command=set%20waterscene%20shower&serialnumber=00000001&parameter=4', $euHttp->requests[0]->url);
+
+        $invalid = $facade->executeCommand('00000001', 'i-soft plus', 'set_scene_hardness', ['scene' => 'shower']);
+        $this->assertFalse($invalid->ok);
+        $this->assertSame('invalid_argument', $invalid->errorCode);
+    }
+
+    public function testOptiSoftServiceDateFallbackAndWaterSceneErrorTolerance(): void
+    {
+        $plusFixture = $this->loadJsonFixture('isoft_plus_combined_data.json');
+        $lastService = 1735689600; // 2025-01-01 00:00:00 UTC
+        $now = 1766060400;
+
+        $euHttp = new FakeHttpClient();
+        // get_optisoft_waterscene fails -> poll must still succeed with fallback waterscene
+        $euHttp->enqueue(new HttpException('Temporary KNM hiccup', 28, 100.0, 'https://www.myjudo.eu/'));
+
+        $comHttp = new FakeHttpClient();
+        $comHttp->enqueueJson(['status' => 'ok']); // disconnect
+        $comHttp->enqueueJson(['status' => 'ok']); // connect
+        $comHttp->enqueueJson($plusFixture);       // combined data (service date = "0")
+        $comHttp->enqueueJson(['status' => 'ok', 'data' => (string) $lastService]);
+
+        $tokenStore = new TokenStore(tokenKnm: 'knm-tok', tokenJudo: 'judo-tok');
+        $facade = new JuControlCloudFacade(
+            euClient: new MyJudoEuClient($euHttp, $tokenStore, new FakeClock($now)),
+            comClient: new MyJudoComClient($comHttp, $tokenStore),
+            tokenStore: $tokenStore,
+            username: 'alice',
+            password: 'secret',
+            clock: new FakeClock($now),
+        );
+
+        $state = $facade->pollOptiSoftDevice('00000001', 'i-soft plus', ['waterscene' => 'washing'], $now);
+        $this->assertSame(strtotime('+1 year', $lastService), $state->get('nextServiceDate'));
+        $this->assertGreaterThan(0, $state->get('nextService'));
+        $this->assertSame(WaterScene::Washing->value, $state->get('activeScene'));
+    }
+
+    public function testOptiSoftOfflineSyncRunsOnlyWhenRelayEnabled(): void
+    {
+        // Relay disabled => zero HTTP requests
+        $disabledEu = new FakeHttpClient();
+        $disabledCom = new FakeHttpClient();
+        $disabledStore = new TokenStore(tokenKnm: 'knm-tok', tokenJudo: 'judo-tok');
+        $disabledFacade = new JuControlCloudFacade(
+            euClient: new MyJudoEuClient($disabledEu, $disabledStore, new FakeClock()),
+            comClient: new MyJudoComClient($disabledCom, $disabledStore),
+            tokenStore: $disabledStore,
+            username: 'alice',
+            password: 'secret',
+            enableOptiSoftRelay: false,
+            clock: new FakeClock(),
+        );
+        $this->assertFalse($disabledFacade->syncOptiSoftDevices());
+        $this->assertCount(0, $disabledEu->requests);
+        $this->assertCount(0, $disabledCom->requests);
+
+        // Relay enabled + offline i-soft plus => show (8124) -> sync_judo_device (myjudo.eu)
+        $plusFixture = $this->loadJsonFixture('isoft_plus_combined_data.json');
+        $plusFixture['data']['service date'] = '1797596400';
+
+        $euHttp = new FakeHttpClient();
+        $euHttp->enqueueJson([
+            'status' => 'ok',
+            'data' => [[
+                'serialnumber' => '00000001',
+                'status' => 'offline',
+                'waterscene' => 'normal',
+                'data' => [['dt' => 'i-soft plus']],
+            ]],
+        ]);
+        $euHttp->enqueueJson(['status' => 'ok']); // sync_judo_device
+        $euHttp->enqueueJson(['status' => 'ok', 'data' => ['waterscene' => 'normal']]); // get_optisoft_waterscene
+
+        $comHttp = new FakeHttpClient();
+        $comHttp->enqueueJson(['status' => 'ok', 'data' => [['serial number' => '00000001', 'wtuType' => 'i-soft plus']]]); // show
+        $comHttp->enqueueJson(['status' => 'ok']); // disconnect
+        $comHttp->enqueueJson(['status' => 'ok']); // connect
+        $comHttp->enqueueJson($plusFixture);       // combined data
+
+        $tokenStore = new TokenStore(tokenKnm: 'knm-tok', tokenJudo: 'judo-tok');
+        $facade = new JuControlCloudFacade(
+            euClient: new MyJudoEuClient($euHttp, $tokenStore, new FakeClock()),
+            comClient: new MyJudoComClient($comHttp, $tokenStore),
+            tokenStore: $tokenStore,
+            username: 'alice',
+            password: 'secret',
+            enableOptiSoftRelay: true,
+            clock: new FakeClock(),
+        );
+
+        $result = $facade->pollAllDevices();
+        $this->assertCount(1, $result['devices']);
+        $this->assertNull($result['optisoftError']);
+        $this->assertStringContainsString('command=show&application=JC', $comHttp->requests[0]->url);
+        $this->assertStringContainsString('command=sync_judo_device', $euHttp->requests[1]->url);
+        $this->assertStringContainsString('00000001', $euHttp->requests[1]->url);
     }
 
     /**

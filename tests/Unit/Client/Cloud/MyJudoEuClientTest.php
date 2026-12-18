@@ -151,4 +151,16 @@ final class MyJudoEuClientTest extends TestCase
         $this->expectException(AuthExpiredException::class);
         $client->getDeviceData();
     }
+
+    public function testSyncJudoDeviceEncodesDevicesPayload(): void
+    {
+        $http = new FakeHttpClient();
+        $http->enqueueJson(['status' => 'ok']);
+
+        $client = new MyJudoEuClient($http, new TokenStore(tokenKnm: 'tok'), new FakeClock());
+        $client->syncJudoDevice([['serial number' => '00000001', 'wtuType' => 'i-soft plus']]);
+
+        $this->assertStringContainsString('command=sync_judo_device', $http->requests[0]->url);
+        $this->assertStringContainsString('00000001', $http->requests[0]->url);
+    }
 }

@@ -108,24 +108,32 @@ final class JuControlCloudFacade
                     'serialNumber' => $serialNumber,
                     'deviceType' => $deviceType !== '' ? $deviceType : 'i-soft plus',
                     'waterScene' => $deviceObject,
+                    'online' => strtolower((string) ($deviceObject['status'] ?? '')) === 'online',
                 ];
             }
         }
 
         if ($optiSoftDevices !== [] && $this->enableOptiSoftRelay) {
+            $hasOfflineOptiSoft = false;
+            foreach ($optiSoftDevices as $entry) {
+                if (!$entry['online']) {
+                    $hasOfflineOptiSoft = true;
+                    break;
+                }
+            }
+
+            if ($hasOfflineOptiSoft) {
+                $this->syncOptiSoftDevices();
+            }
+
             foreach ($optiSoftDevices as $entry) {
                 try {
-                    $combined = $this->withJudoAuth(function () use ($entry): array {
-                        $this->comClient->disconnect();
-                        $this->comClient->connect($entry['serialNumber'], $entry['deviceType']);
-
-                        return $this->comClient->getCombinedData();
-                    });
-
-                    $combined['serial number'] = $combined['serial number'] ?? $entry['serialNumber'];
-                    $combined['wtuType'] = $combined['wtuType'] ?? $entry['deviceType'];
-
-                    $states[] = $this->plusCodec->decode($combined, $entry['waterScene'], $now);
+                    $states[] = $this->pollOptiSoftDevice(
+                        $entry['serialNumber'],
+                        $entry['deviceType'],
+                        $entry['waterScene'],
+                        $now,
+                    );
                 } catch (HttpException|CloudApiException|AuthExpiredException $e) {
                     $optiSoftError = SecretSanitizer::sanitizeString($e->getMessage());
                     $this->log('CloudFacade.OptiSoftError', $optiSoftError);
@@ -137,6 +145,95 @@ final class JuControlCloudFacade
             'devices' => $states,
             'optisoftError' => $optiSoftError,
         ];
+    }
+
+    /**
+     * Polls a single OptiSoft (i-soft plus) device on my-judo.com:8124,
+     * applies the contract `service date` fallback when `service date === '0'`,
+     * and overlays the active water scene from myjudo.eu `get_optisoft_waterscene`.
+     *
+     * @param array<string, mixed> $waterSceneFallback
+     */
+    public function pollOptiSoftDevice(
+        string $serialNumber,
+        string $deviceType,
+        array $waterSceneFallback = [],
+        ?int $now = null,
+    ): DeviceState {
+        $timestamp = $now ?? $this->clock->now();
+
+        $combined = $this->withJudoAuth(function () use ($serialNumber, $deviceType): array {
+            $this->comClient->disconnect();
+            $this->comClient->connect($serialNumber, $deviceType);
+            $data = $this->comClient->getCombinedData();
+
+            $rawServiceDate = is_array($data['data'] ?? null) ? ($data['data']['service date'] ?? null) : null;
+            if ($rawServiceDate === '0' || $rawServiceDate === 0) {
+                try {
+                    $serviceResp = $this->comClient->getServiceDate();
+                    if (isset($serviceResp['data']) && is_numeric($serviceResp['data'])) {
+                        $lastService = (int) $serviceResp['data'];
+                        $initDate = isset($data['data']['init date']) && is_numeric($data['data']['init date'])
+                            ? (int) $data['data']['init date']
+                            : 0;
+                        $baseDate = $lastService > 0 ? $lastService : $initDate;
+                        if ($baseDate > 0) {
+                            $nextService = strtotime('+1 year', $baseDate);
+                            if ($nextService !== false) {
+                                $data['data']['service date'] = (string) $nextService;
+                            }
+                        }
+                    }
+                } catch (HttpException|CloudApiException $e) {
+                    $this->log('CloudFacade.OptiSoftServiceDateError', SecretSanitizer::sanitizeString($e->getMessage()));
+                }
+            }
+
+            return $data;
+        });
+
+        $combined['serial number'] = $combined['serial number'] ?? $serialNumber;
+        $combined['wtuType'] = $combined['wtuType'] ?? $deviceType;
+
+        $waterSceneData = $waterSceneFallback;
+        if ($serialNumber !== '') {
+            try {
+                $sceneResp = $this->withKnmAuth(fn (): array => $this->euClient->getOptiSoftWaterScene($serialNumber));
+                if (is_array($sceneResp['data'] ?? null)) {
+                    $waterSceneData = array_merge($waterSceneData, $sceneResp['data']);
+                }
+            } catch (HttpException|CloudApiException|AuthExpiredException $e) {
+                $this->log('CloudFacade.OptiSoftWaterSceneError', SecretSanitizer::sanitizeString($e->getMessage()));
+            }
+        }
+
+        return $this->plusCodec->decode($combined, $waterSceneData, $timestamp);
+    }
+
+    /**
+     * Synchronizes OptiSoft devices from my-judo.com (`show`) to myjudo.eu (`sync_judo_device`).
+     * Only executes when `enableOptiSoftRelay` is enabled.
+     */
+    public function syncOptiSoftDevices(): bool
+    {
+        if (!$this->enableOptiSoftRelay) {
+            return false;
+        }
+
+        try {
+            $devices = $this->withJudoAuth(fn (): array => $this->comClient->show());
+            if ($devices === []) {
+                return false;
+            }
+
+            $this->withKnmAuth(fn (): array => $this->euClient->syncJudoDevice($devices));
+
+            return true;
+        } catch (HttpException|CloudApiException|AuthExpiredException $e) {
+            $this->log('CloudFacade.OptiSoftSyncError', SecretSanitizer::sanitizeString($e->getMessage()));
+
+            return false;
+        }
     }
 
     /**
@@ -547,6 +644,16 @@ final class JuControlCloudFacade
                 $this->withKnmAuth(fn (): array => $this->euClient->setOptiSoftWaterHardness($serialNumber, $hardness));
 
                 return CommandResult::success(['Hardness_Normal' => $hardness, 'targetHardness' => $hardness]);
+
+            case 'set_scene_hardness':
+                if (!is_array($value) || !isset($value['scene'], $value['hardness'])) {
+                    return CommandResult::failure('invalid_argument', 'Expected scene and hardness.');
+                }
+                $scene = WaterScene::fromApiSlug((string) $value['scene']);
+                $hardness = (int) $value['hardness'];
+                $this->withKnmAuth(fn (): array => $this->euClient->setWaterSceneHardness($serialNumber, $scene, $hardness));
+
+                return CommandResult::success();
 
             case 'set_active_scene':
                 $scene = WaterScene::from((int) $value);
