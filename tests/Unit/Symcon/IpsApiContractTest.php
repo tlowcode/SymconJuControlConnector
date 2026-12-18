@@ -7,6 +7,8 @@ namespace JuControl\Tests\Unit\Symcon;
 use IPSModuleStrict;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use ReflectionMethod;
+use ReflectionNamedType;
 
 final class IpsApiContractTest extends TestCase
 {
@@ -121,10 +123,36 @@ final class IpsApiContractTest extends TestCase
         'IPS_GetKernelRunlevel',
         'IPS_GetObjectIDByIdent',
         'IPS_GetProperty',
+        'IPS_HasChildren',
         'IPS_SemaphoreEnter',
         'IPS_SemaphoreLeave',
+        'IPS_SetHidden',
         'IPS_VariableExists',
     ];
+
+    /**
+     * IPS-Lifecycle-Methoden, die nicht als PREFIX_* exportiert werden.
+     *
+     * @var list<string>
+     */
+    private const IPS_LIFECYCLE_METHODS = [
+        '__construct',
+        'Create',
+        'Destroy',
+        'Migrate',
+        'ApplyChanges',
+        'MessageSink',
+        'ReceiveData',
+        'ForwardData',
+        'RequestAction',
+        'GetCompatibleParents',
+        'GetConfigurationForm',
+        'GetConfigurationForParent',
+        'GetReferenceList',
+        'Translate',
+    ];
+
+    private const ALLOWED_EXPORT_PARAM_TYPES = ['bool', 'int', 'float', 'string'];
 
     public function testStubClassOnlyExposesRealIpsModuleStrictMethods(): void
     {
@@ -177,6 +205,52 @@ final class IpsApiContractTest extends TestCase
                     self::REAL_IPS_KERNEL_FUNCTIONS,
                     sprintf('%s/module.php calls unverified IPS kernel function "%s()"', $module, $fn),
                 );
+            }
+        }
+    }
+
+    public function testModulePublicMethodsComplyWithIpsExportRules(): void
+    {
+        $modules = array_values(array_filter(
+            ['JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
+            fn (string $dir): bool => is_file($this->repoRoot() . '/' . $dir . '/module.php'),
+        ));
+
+        foreach ($modules as $module) {
+            $path = $this->repoRoot() . '/' . $module . '/module.php';
+            $src = (string) file_get_contents($path);
+            if (!str_contains($src, 'extends IPSModuleStrict')) {
+                continue;
+            }
+
+            require_once $path;
+            $reflection = new ReflectionClass($module);
+
+            foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->getDeclaringClass()->getName() !== $module) {
+                    continue;
+                }
+                if (in_array($method->getName(), self::IPS_LIFECYCLE_METHODS, true)) {
+                    continue;
+                }
+
+                foreach ($method->getParameters() as $param) {
+                    $type = $param->getType();
+                    $this->assertInstanceOf(
+                        ReflectionNamedType::class,
+                        $type,
+                        sprintf('%s::%s() parameter $%s must have a scalar type hint (bool|int|float|string)', $module, $method->getName(), $param->getName()),
+                    );
+                    $this->assertFalse(
+                        $type->allowsNull(),
+                        sprintf('%s::%s() parameter $%s must not be nullable for IPS export', $module, $method->getName(), $param->getName()),
+                    );
+                    $this->assertContains(
+                        $type->getName(),
+                        self::ALLOWED_EXPORT_PARAM_TYPES,
+                        sprintf('%s::%s() parameter $%s has unsupported IPS export type "%s"', $module, $method->getName(), $param->getName(), $type->getName()),
+                    );
+                }
             }
         }
     }

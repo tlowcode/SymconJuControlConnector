@@ -9,6 +9,7 @@ use JuControl\Domain\WaterScene;
 use JuControl\Http\HttpException;
 use JuControl\Protocol\DataFlow;
 use JuControl\Tests\Stubs\SymconRuntime;
+use JuControl\Tests\Stubs\TestableCloudGateway;
 use JuControl\Tests\Unit\Client\Cloud\FakeClock;
 use JuControl\Tests\Unit\Client\Cloud\FakeHttpClient;
 use JuControlCloudGateway;
@@ -318,9 +319,9 @@ final class CloudGatewayTest extends TestCase
         string $username,
         string $password,
     ): JuControlCloudGateway {
-        $gateway = new JuControlCloudGateway($id);
+        $gateway = new TestableCloudGateway($id);
         SymconRuntime::registerInstance($id, $gateway, DataFlow::MODULE_CLOUD_GATEWAY);
-        $gateway->setTestDependencies($http, $clock);
+        $gateway->injectTestDependencies($http, $clock);
         $gateway->Create();
         SymconRuntime::setProperty($id, 'Username', $username);
         SymconRuntime::setProperty($id, 'Password', $password);

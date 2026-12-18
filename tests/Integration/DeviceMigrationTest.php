@@ -102,6 +102,41 @@ final class DeviceMigrationTest extends TestCase
         $this->assertArrayHasKey('softWaterTotal', SymconRuntime::$variables[self::DEVICE_ID]);
     }
 
+    public function testHidingVariablesWithChildObjectsHidesInsteadOfDeletingWithoutWarning(): void
+    {
+        $this->seedLegacyInstance();
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+        $hardnessId = SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['id'];
+        SymconRuntime::$objectChildren[$hardnessId] = [70001];
+
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', false);
+
+        $warnings = [];
+        set_error_handler(static function (int $severity, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            $this->device()->ApplyChanges();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $this->assertArrayHasKey('Hardness_Normal', SymconRuntime::$variables[self::DEVICE_ID]);
+        $this->assertSame($hardnessId, SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['id']);
+        $this->assertTrue(SymconRuntime::$hiddenObjects[$hardnessId] ?? false);
+        $this->assertFalse(SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['action']);
+        $this->assertArrayNotHasKey('activeScene', SymconRuntime::$variables[self::DEVICE_ID]);
+
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', true);
+        $this->device()->ApplyChanges();
+
+        $this->assertFalse(SymconRuntime::$hiddenObjects[$hardnessId] ?? true);
+        $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['action']);
+    }
+
     public function testMissingSerialNumberSetsStatus205AndOffersLegacySerialAdoption(): void
     {
         $this->seedLegacyInstance();

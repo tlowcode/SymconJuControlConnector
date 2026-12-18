@@ -187,6 +187,22 @@ class JuControlDevice extends IPSModuleStrict
             $ipsType = $this->ipsVariableType($definition->type);
 
             if (!$this->isGroupVisible($definition->group)) {
+                $existingId = $this->findObjectIdByIdent($definition->ident);
+                if ($existingId === false) {
+                    continue;
+                }
+                if (IPS_HasChildren($existingId)) {
+                    IPS_SetHidden($existingId, true);
+                    $this->DisableAction($definition->ident);
+                    $this->SendDebug(
+                        __FUNCTION__,
+                        sprintf('Variable "%s" has child objects and was hidden instead of deleted.', $definition->ident),
+                        0,
+                    );
+
+                    continue;
+                }
+
                 $this->MaintainVariable($definition->ident, $this->Translate($definition->name), $ipsType, [], $position, false);
 
                 continue;
@@ -200,6 +216,11 @@ class JuControlDevice extends IPSModuleStrict
                 $position,
                 true,
             );
+
+            $varId = $this->findObjectIdByIdent($definition->ident);
+            if ($varId !== false) {
+                IPS_SetHidden($varId, false);
+            }
 
             if (in_array($family, $definition->actionFamilies, true)) {
                 $this->EnableAction($definition->ident);

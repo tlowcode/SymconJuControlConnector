@@ -54,6 +54,12 @@ final class SymconRuntime
     /** @var array<int, array<string, int>> */
     public static array $orphanedEvents = [];
 
+    /** @var array<int, list<int>> */
+    public static array $objectChildren = [];
+
+    /** @var array<int, bool> */
+    public static array $hiddenObjects = [];
+
     public static function reset(int $kernelRunlevel = 10103): void
     {
         self::$kernelRunlevel = $kernelRunlevel;
@@ -73,6 +79,8 @@ final class SymconRuntime
         self::$activeSemaphores = [];
         self::$semaphoreLog = [];
         self::$orphanedEvents = [];
+        self::$objectChildren = [];
+        self::$hiddenObjects = [];
     }
 
     public static function registerInstance(int $id, object $instance, string $moduleId, int $parentId = 0): void
