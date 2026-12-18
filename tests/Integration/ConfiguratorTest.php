@@ -1,0 +1,233 @@
+<?php
+
+declare(strict_types=1);
+
+namespace JuControl\Tests\Integration;
+
+use JuControl\Protocol\DataFlow;
+use JuControl\Tests\Stubs\FakeCloudGateway;
+use JuControl\Tests\Stubs\SymconRuntime;
+use JuControlConfigurator;
+use JuControlDevice;
+use PHPUnit\Framework\TestCase;
+
+final class ConfiguratorTest extends TestCase
+{
+    private const GATEWAY_A = 100;
+    private const GATEWAY_B = 101;
+    private const CONFIGURATOR_ID = 400;
+
+    protected function setUp(): void
+    {
+        SymconRuntime::reset(KR_READY);
+    }
+
+    public function testGetCompatibleParentsReturnsCloudGateway(): void
+    {
+        $configurator = new JuControlConfigurator(self::CONFIGURATOR_ID);
+
+        $parents = json_decode($configurator->GetCompatibleParents(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame('connect', $parents['type']);
+        $this->assertSame([DataFlow::MODULE_CLOUD_GATEWAY], $parents['moduleIDs']);
+    }
+
+    public function testWithoutParentShowsHintBannerAndEmptyList(): void
+    {
+        $configurator = $this->createConfigurator(0);
+
+        $form = json_decode($configurator->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $banner = $this->findAction($form, 'StatusBanner');
+        $list = $this->findAction($form, 'DevicesConfigurator');
+
+        $this->assertTrue($banner['visible']);
+        $this->assertNotSame('', $banner['caption']);
+        $this->assertSame([], $list['values']);
+    }
+
+    public function testEmptyDeviceListReturnsNoValuesAndHiddenBanner(): void
+    {
+        $gateway = $this->registerGateway(self::GATEWAY_A);
+        $gateway->responses[DataFlow::ACTION_GET_DEVICES] = [
+            'ok' => true,
+            'devices' => [],
+            'error' => null,
+        ];
+        $configurator = $this->createConfigurator(self::GATEWAY_A);
+
+        $form = json_decode($configurator->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $banner = $this->findAction($form, 'StatusBanner');
+        $list = $this->findAction($form, 'DevicesConfigurator');
+
+        $this->assertFalse($banner['visible']);
+        $this->assertSame([], $list['values']);
+    }
+
+    public function testMultiDeviceListMatchesSameParentOnlyAndMarksUnsupportedDevices(): void
+    {
+        $gatewayA = $this->registerGateway(self::GATEWAY_A);
+        $this->registerGateway(self::GATEWAY_B);
+
+        // Existing device on Gateway A (should match)
+        $this->registerDevice(201, self::GATEWAY_A, '10000001', '0x57');
+        // Existing device on Gateway B with same serial as second device (must NOT match Gateway A)
+        $this->registerDevice(202, self::GATEWAY_B, '10000002', 'i-soft plus');
+
+        $gatewayA->responses[DataFlow::ACTION_GET_DEVICES] = [
+            'ok' => true,
+            'devices' => [
+                [
+                    'serialNumber' => '10000001',
+                    'deviceType' => '0x57',
+                    'deviceName' => 'Keller Enthärter',
+                    'family' => 'isoft_safe',
+                    'transport' => 'cloud_myjudo_eu',
+                    'online' => true,
+                    'supported' => true,
+                ],
+                [
+                    'serialNumber' => '10000002',
+                    'deviceType' => 'i-soft plus',
+                    'deviceName' => '',
+                    'family' => 'isoft_plus',
+                    'transport' => 'cloud_myjudo_com',
+                    'online' => false,
+                    'supported' => true,
+                ],
+                [
+                    'serialNumber' => '10000003',
+                    'deviceType' => '0x58',
+                    'deviceName' => 'i-soft PRO',
+                    'family' => 'isoft_pro',
+                    'transport' => 'cloud_myjudo_eu',
+                    'online' => true,
+                    'supported' => false,
+                ],
+            ],
+            'error' => null,
+        ];
+
+        $configurator = $this->createConfigurator(self::GATEWAY_A);
+        $form = json_decode($configurator->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $values = $this->findAction($form, 'DevicesConfigurator')['values'];
+
+        $this->assertCount(3, $values);
+
+        // 1. i-soft SAFE+ (0x57), already exists on Gateway A
+        $this->assertSame('Keller Enthärter', $values[0]['Name']);
+        $this->assertSame('10000001', $values[0]['SerialNumber']);
+        $this->assertSame('i-soft SAFE+ (0x57)', $values[0]['DeviceType']);
+        $this->assertSame('Online', $values[0]['Status']);
+        $this->assertSame('Cloud', $values[0]['Transport']);
+        $this->assertSame(201, $values[0]['instanceID']);
+        $this->assertSame([
+            'moduleID' => DataFlow::MODULE_DEVICE,
+            'configuration' => [
+                'SerialNumber' => '10000001',
+                'DeviceType' => '0x57',
+            ],
+        ], $values[0]['create']);
+
+        // 2. i-soft plus, exists only on Gateway B -> instanceID must be 0
+        $this->assertSame('i-soft plus', $values[1]['Name']);
+        $this->assertSame('10000002', $values[1]['SerialNumber']);
+        $this->assertSame('i-soft plus (i-soft plus)', $values[1]['DeviceType']);
+        $this->assertSame('Offline', $values[1]['Status']);
+        $this->assertSame('Cloud', $values[1]['Transport']);
+        $this->assertSame(0, $values[1]['instanceID']);
+        $this->assertSame([
+            'moduleID' => DataFlow::MODULE_DEVICE,
+            'configuration' => [
+                'SerialNumber' => '10000002',
+                'DeviceType' => 'i-soft plus',
+            ],
+        ], $values[1]['create']);
+
+        // 3. i-soft PRO (0x58), unsupported -> visible as planned, no create payload
+        $this->assertSame('i-soft PRO', $values[2]['Name']);
+        $this->assertSame('10000003', $values[2]['SerialNumber']);
+        $this->assertSame('i-soft PRO (0x58)', $values[2]['DeviceType']);
+        $this->assertSame('Not supported (planned)', $values[2]['Status']);
+        $this->assertSame(0, $values[2]['instanceID']);
+        $this->assertArrayNotHasKey('create', $values[2]);
+    }
+
+    public function testReloadActionForcesRefreshAndUpdatesFormFields(): void
+    {
+        $gateway = $this->registerGateway(self::GATEWAY_A);
+        $gateway->responses[DataFlow::ACTION_GET_DEVICES] = [
+            'ok' => true,
+            'devices' => [
+                [
+                    'serialNumber' => '10000010',
+                    'deviceType' => '0x33',
+                    'deviceName' => 'i-soft safe',
+                    'family' => 'isoft_safe',
+                    'transport' => 'cloud_myjudo_eu',
+                    'online' => true,
+                    'supported' => true,
+                ],
+            ],
+            'error' => null,
+        ];
+
+        $configurator = $this->createConfigurator(self::GATEWAY_A);
+        $configurator->RequestAction('Reload', true);
+
+        $requests = $gateway->requestsFor(DataFlow::ACTION_GET_DEVICES);
+        $this->assertCount(1, $requests);
+        $this->assertTrue($requests[0]['forceRefresh']);
+
+        $updates = SymconRuntime::$formFieldUpdates[self::CONFIGURATOR_ID];
+        $valuesUpdate = array_values(array_filter(
+            $updates,
+            static fn (array $update): bool => $update['field'] === 'DevicesConfigurator' && $update['parameter'] === 'values',
+        ));
+        $this->assertCount(1, $valuesUpdate);
+
+        $decoded = json_decode((string) $valuesUpdate[0]['value'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertCount(1, $decoded);
+        $this->assertSame('10000010', $decoded[0]['SerialNumber']);
+    }
+
+    private function registerGateway(int $id): FakeCloudGateway
+    {
+        $gateway = new FakeCloudGateway();
+        SymconRuntime::registerInstance($id, $gateway, DataFlow::MODULE_CLOUD_GATEWAY);
+
+        return $gateway;
+    }
+
+    private function registerDevice(int $id, int $parentId, string $serial, string $deviceType): void
+    {
+        $device = new JuControlDevice($id);
+        SymconRuntime::registerInstance($id, $device, DataFlow::MODULE_DEVICE, $parentId);
+        $device->Create();
+        SymconRuntime::setProperty($id, 'SerialNumber', $serial);
+        SymconRuntime::setProperty($id, 'DeviceType', $deviceType);
+    }
+
+    private function createConfigurator(int $parentId): JuControlConfigurator
+    {
+        $configurator = new JuControlConfigurator(self::CONFIGURATOR_ID);
+        SymconRuntime::registerInstance(self::CONFIGURATOR_ID, $configurator, DataFlow::MODULE_CONFIGURATOR, $parentId);
+        $configurator->Create();
+
+        return $configurator;
+    }
+
+    /**
+     * @param array<string, mixed> $form
+     * @return array<string, mixed>
+     */
+    private function findAction(array $form, string $name): array
+    {
+        foreach ($form['actions'] as $action) {
+            if (($action['name'] ?? '') === $name) {
+                return $action;
+            }
+        }
+
+        $this->fail('Action not found: ' . $name);
+    }
+}

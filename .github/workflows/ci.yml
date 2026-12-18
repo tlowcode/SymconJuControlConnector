@@ -32,7 +32,7 @@ jobs:
 
       - name: PHP Lint
         run: |
-          find JuControlCloudGateway JuControlDevice libs tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          find JuControlCloudGateway JuControlConfigurator JuControlDevice libs tests -name '*.php' -print0 | xargs -0 -n1 php -l
 
       - name: Validate JSON files
         run: |
@@ -42,6 +42,9 @@ jobs:
               "JuControlCloudGateway/module.json",
               "JuControlCloudGateway/form.json",
               "JuControlCloudGateway/locale.json",
+              "JuControlConfigurator/module.json",
+              "JuControlConfigurator/form.json",
+              "JuControlConfigurator/locale.json",
               "JuControlDevice/module.json",
               "JuControlDevice/form.json",
               "JuControlDevice/locale.json",

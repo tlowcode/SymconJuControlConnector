@@ -1,0 +1,17 @@
+{
+    "id": "{13079C5C-50D3-4377-8302-A5B371BAD72D}",
+    "name": "JuControlConfigurator",
+    "type": 4,
+    "vendor": "JUDO",
+    "aliases": [
+        "JUDO Configurator",
+        "JUDO Konfigurator"
+    ],
+    "parentRequirements": [
+        "{26AC4C0F-64ED-4EA2-991B-ADD19D8D579F}"
+    ],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "JCC",
+    "url": "https://github.com/tlowcode/SymconJuControlConnector/tree/master/JuControlConfigurator#readme"
+}

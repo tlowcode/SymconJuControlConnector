@@ -5,6 +5,7 @@ declare(strict_types=1);
 $finder = PhpCsFixer\Finder::create()
     ->in([
         __DIR__ . '/../JuControlCloudGateway',
+        __DIR__ . '/../JuControlConfigurator',
         __DIR__ . '/../JuControlDevice',
         __DIR__ . '/../libs',
         __DIR__ . '/../tests',
