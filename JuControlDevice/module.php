@@ -57,7 +57,10 @@ class JuControlDevice extends IPSModuleStrict
         parent::ApplyChanges();
 
         foreach (self::LEGACY_TIMERS as $timer) {
-            $this->UnregisterTimer($timer);
+            $timerId = $this->findObjectIdByIdent($timer);
+            if ($timerId !== false && IPS_EventExists($timerId)) {
+                IPS_DeleteEvent($timerId);
+            }
         }
 
         $serial = $this->serialNumber();

@@ -52,8 +52,8 @@ final class DeviceMigrationTest extends TestCase
         $this->assertSame(12, SymconRuntime::$variables[self::DEVICE_ID]['targetHardness']['value']);
         $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['value']);
 
-        $this->assertArrayNotHasKey('RefreshTimer', SymconRuntime::$timers[self::DEVICE_ID]);
-        $this->assertArrayNotHasKey('SleepTimer', SymconRuntime::$timers[self::DEVICE_ID]);
+        $this->assertFalse(IPS_EventExists(60001));
+        $this->assertFalse(IPS_EventExists(60002));
         $this->assertSame(102, SymconRuntime::$instanceStatus[self::DEVICE_ID]);
     }
 
@@ -93,6 +93,13 @@ final class DeviceMigrationTest extends TestCase
         $this->assertArrayNotHasKey('Hardness_Normal', SymconRuntime::$variables[self::DEVICE_ID]);
         $this->assertArrayNotHasKey('activeScene', SymconRuntime::$variables[self::DEVICE_ID]);
         $this->assertArrayHasKey('targetHardness', SymconRuntime::$variables[self::DEVICE_ID]);
+
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', true);
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowDiagnosticVariables', true);
+        $this->device()->ApplyChanges();
+
+        $this->assertArrayHasKey('Hardness_Normal', SymconRuntime::$variables[self::DEVICE_ID]);
+        $this->assertArrayHasKey('softWaterTotal', SymconRuntime::$variables[self::DEVICE_ID]);
     }
 
     public function testMissingSerialNumberSetsStatus205AndOffersLegacySerialAdoption(): void
@@ -224,8 +231,8 @@ final class DeviceMigrationTest extends TestCase
             ];
         }
 
-        SymconRuntime::$timers[self::DEVICE_ID]['RefreshTimer'] = ['interval' => 60000, 'script' => 'JCD_RefreshData(200);'];
-        SymconRuntime::$timers[self::DEVICE_ID]['SleepTimer'] = ['interval' => 0, 'script' => 'JCD_Wakeup(200);'];
+        SymconRuntime::$orphanedEvents[self::DEVICE_ID]['RefreshTimer'] = 60001;
+        SymconRuntime::$orphanedEvents[self::DEVICE_ID]['SleepTimer'] = 60002;
     }
 
     /**
