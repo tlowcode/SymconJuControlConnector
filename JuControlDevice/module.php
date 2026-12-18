@@ -126,8 +126,6 @@ require_once __DIR__ . '/../libs/WebClient.php';
             $this->RegisterVariableInteger(self::VAR_IDENT_RANGESALTDAYS, $this->Translate('Range salt storage'), 'JCD.Days', ++$position);
             $this->RegisterVariableInteger(self::VAR_IDENT_CURRENTFLOW, $this->Translate('Water flow'), 'JCD.lph', ++$position);
             $this->RegisterVariableInteger(self::VAR_IDENT_WATERSTOP_MAXPERIODOFUSE, $this->Translate('Max. Period of Use'), 'JCD.Minutes.WSMaxPeriodOfUse', ++$position);
-
-            $this->RegisterVariableInteger(self::VAR_IDENT_WATERSTOP_MAXPERIODOFUSE, $this->Translate('Max. Period of Use'), 'JCD.Minutes.WSMaxPeriodOfUse', ++$position);
             $this->RegisterVariableInteger(self::VAR_IDENT_WATERSTOP_MAXQUANTITY, $this->Translate('Max. Quantity'), 'JCD.Liters.WSMaxQuantity', ++$position);
             $this->RegisterVariableInteger(self::VAR_IDENT_WATERSTOP_MAXWATERFLOW, $this->Translate('Max. Water Flow'), 'JCD.lph.WSMaxWaterFlow', ++$position);
             $this->RegisterVariableBoolean(self::VAR_IDENT_WATERSTOP, $this->Translate('Water stop'), '~Switch', ++$position);
@@ -196,7 +194,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
                 $this->EnableAction(self::VAR_IDENT_WATERSTOP_SLEEPMODEDURATION);
 
                 $this->RegisterVariableInteger(self::VAR_IDENT_BATTERYSTATE, $this->Translate('Battery status'), '~Intensity.100', ++$position);
-                $this->RegisterVariableString(self::VAR_IDENT_BATTERYRUNTIME, $this->Translate('Batterielaufzeit (H:MM:SS)'), '', ++$position);
+                $this->RegisterVariableString(self::VAR_IDENT_BATTERYRUNTIME, $this->Translate('Battery runtime (H:MM:SS)'), '', ++$position);
 
                 $this->RegisterVariableString("ccuVersion", $this->Translate('Connectivity module version'), "", ++$position);
                 $this->RegisterVariableInteger(self::VAR_IDENT_NEXT_SERVICE, $this->Translate('Next service'), "JCD.Days", ++$position);
@@ -463,7 +461,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
                     $strSerialnumber = '&serial_number=';
                     break;
                 case self::VAR_IDENT_HARDNESS_NORMAL:
-					$command = "write%20data&dt=0x33&index=60&data=". $Value . "&da=0x1&&action=normal";
+					$command = "write%20data&dt=0x33&index=60&data=". $Value . "&da=0x1&action=normal";
 					break;
                 case self::VAR_IDENT_WATERSTOP_MAXPERIODOFUSE:
 					$command = "write%20data&dt=0x33&index=74&data=". substr($this->formatEndian($Value), 0, 4) . "&da=0x1";
@@ -603,7 +601,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
                     $deviceCommandUrl .= '&parameter=' . $parameter;
                 }
 
-				$this->SendDebug(__FUNCTION__, 'Requesting API URL '. $deviceCommandUrl, 0);
+				$this->SendDebug(__FUNCTION__, 'Requesting API URL ' . $this->maskSensitiveUrl($deviceCommandUrl), 0);
                 $wc = new WebClient();
 				$response = $wc->Navigate($deviceCommandUrl);
 
@@ -611,7 +609,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
 					$this->SendDebug(__FUNCTION__, 'Error during request to JuControl API', 0);
                     $this->LogMessage('Error during request to JuControl API', KL_ERROR);
 				} else {
-					$this->SendDebug(__FUNCTION__, 'Received response from API: '. $response, 0);
+					$this->SendDebug(__FUNCTION__, 'Received response from API: ' . $this->maskSensitiveResponse($response), 0);
 
 					if ($this->isResponseOK($response)) {
 						$this->SetValue($Ident, $Value);
@@ -640,11 +638,14 @@ require_once __DIR__ . '/../libs/WebClient.php';
             }
 
             $dataLog = $data;
-            if (isset($dataLog['password'])){
+            if (isset($dataLog['password'])) {
                 $dataLog['password'] = '***';
             }
-            if (isset($dataLog['nohash'])){
+            if (isset($dataLog['nohash'])) {
                 $dataLog['nohash'] = '***';
+            }
+            if (isset($dataLog['token'])) {
+                $dataLog['token'] = '***';
             }
 
             $deviceDataUrl = $url . '/?' . http_build_query($data);
@@ -658,9 +659,19 @@ require_once __DIR__ . '/../libs/WebClient.php';
                 $this->LogMessage('Error during request to JuControl API: '. $deviceDataUrlLog, KL_ERROR);
                 return false;
             }
-            $this->SendDebug(sprintf('%s: %s', __FUNCTION__, $data['command']), 'response: '. $response, 0);
+            $this->SendDebug(sprintf('%s: %s', __FUNCTION__, $data['command']), 'response: ' . $this->maskSensitiveResponse($response), 0);
 
             return $response;
+        }
+
+        private function maskSensitiveUrl(string $url): string
+        {
+            return (string) preg_replace('/([?&](?:token|password|nohash)=)[^&]*/i', '$1***', $url);
+        }
+
+        private function maskSensitiveResponse(string $response): string
+        {
+            return (string) preg_replace('/("(?:token|password|nohash)"\s*:\s*")[^"]*(")/i', '$1***$2', $response);
         }
 
         private function dezimal2x8bitTo16bitDez(int $dez0, int $dez1): int
@@ -698,7 +709,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
 
             /* Salt Info*/
             $saltData = $device['data']['GET_SALT_Volume'];
-            if (@strpos($saltData, ' ')){ // warning if needle is empty
+            if (is_string($saltData) && str_contains($saltData, ' ')){
                 $saltInfo = explode(' ', $saltData);
                 $SaltLevel = $saltInfo[0] / 1000; //Salzgewicht in kg
                 $SaltLevelPercent = (int) (2 * $SaltLevel);
@@ -846,7 +857,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
 
             /* Salt Info*/
             $saltData = $this->getInValue($deviceData, 94);
-            if (@strpos($saltData, ':')){ // warning if needle is empty
+            if (is_string($saltData) && str_contains($saltData, ':')){
                 $saltInfo = explode(':', $saltData);
                 $SaltLevel = $saltInfo[0] / 1000; //Salzgewicht in kg
                 $SaltLevelPercent = (int) (2 * $SaltLevel);
@@ -996,15 +1007,19 @@ require_once __DIR__ . '/../libs/WebClient.php';
 
                 if (isset($json['status']) && ($json['status'] === 'ok'))
                 {
-                    $this->SendDebug(__FUNCTION__, 'get_device_data: ' . $response, 0);
+                    $this->SendDebug(__FUNCTION__, 'get_device_data: ' . $this->maskSensitiveResponse($response), 0);
 
                     /* Parse response */
+                    if (!isset($json['data']) || !is_array($json['data']) || count($json['data']) === 0) {
+                        $this->SetStatus(self::STATUS_INST_DEVICE_NOT_FOUND);
+                        return false;
+                    }
 
                     $serialnumber = $this->ReadPropertyString(self::PROP_SERIALNUMBER);
                     if ($serialnumber !== ''){
                         $device = [];
                         foreach ($json['data'] as $data){
-                            if ($data['serialnumber'] === $serialnumber){
+                            if (is_array($data) && isset($data['serialnumber']) && $data['serialnumber'] === $serialnumber){
                                 $device = $data;
                                 break;
                             }
@@ -1060,7 +1075,7 @@ require_once __DIR__ . '/../libs/WebClient.php';
 
                     switch ($deviceType){
                         case self::DT_I_SOFT_SAFE_PLUS:
-                            $dt = $device['data'][0]['dt'];
+                            $dt = $device['data'][0]['dt'] ?? '';
                             if ($dt === $deviceType){
                                 $this->SetStatus(IS_ACTIVE);
                                 $this->updateIfNecessary('i-soft safe', "deviceType");
@@ -1120,13 +1135,14 @@ require_once __DIR__ . '/../libs/WebClient.php';
                                 return false;
                             }
 
-                            if ($device['wtuType'] === $deviceType){
+                            if (isset($device['wtuType']) && $device['wtuType'] === $deviceType){
                                 $this->SetStatus(IS_ACTIVE);
                                 $this->updateIfNecessary('i-soft plus', "deviceType");
                             } else {
+                                $foundType = $device['wtuType'] ?? 'unknown';
                                 $this->SetStatus(self::STATUS_INST_WRONG_DEVICETYPE);
-                                $this->SendDebug(__FUNCTION__, 'Wrong device type (' . $device['wtuType']  . ') found -> Aborting!', 0);
-                                $this->LogMessage('Wrong device type (' .$device['wtuType']  . ') found -> Aborting!', KL_ERROR);
+                                $this->SendDebug(__FUNCTION__, 'Wrong device type (' . $foundType . ') found -> Aborting!', 0);
+                                $this->LogMessage('Wrong device type (' . $foundType . ') found -> Aborting!', KL_ERROR);
                                 $this->SetTimerInterval("RefreshTimer", 0);
                                 return false;
                             }
@@ -1146,10 +1162,14 @@ require_once __DIR__ . '/../libs/WebClient.php';
                                 return false;
                             }
 
-                            $data = json_decode($response_waterscene, true)['data'];
+                            $watersceneJson = json_decode($response_waterscene, true);
+                            if (!is_array($watersceneJson) || !isset($watersceneJson['data']) || !is_array($watersceneJson['data'])) {
+                                return false;
+                            }
+                            $data = $watersceneJson['data'];
 
                             /* Active scene */
-                            switch ($data['waterscene']) {
+                            switch ($data['waterscene'] ?? '') {
                                 case 'shower':
                                     $sceneValue = 1;
                                     break;
@@ -1226,9 +1246,9 @@ require_once __DIR__ . '/../libs/WebClient.php';
 
             $jsonMyJudoEU = json_decode($responseMyJudoEU, false);
             $jsonMyJudoCom = json_decode($responseMyJudoCom, false);
-            if (isset($jsonMyJudoEU->status, $jsonMyJudoCom->status) && ($jsonMyJudoEU->status === 'ok') && ($jsonMyJudoCom->status === 'ok'))
+            if (isset($jsonMyJudoEU->status, $jsonMyJudoEU->token, $jsonMyJudoCom->status, $jsonMyJudoCom->token) && ($jsonMyJudoEU->status === 'ok') && ($jsonMyJudoCom->status === 'ok'))
             {
-                $this->SendDebug(__FUNCTION__, sprintf('Login successful, Token %s: %s, Token %s: %s', self::SERVER_KNM, $jsonMyJudoEU->token, self::SERVER_JUDO, $jsonMyJudoCom->token), 0);
+                $this->SendDebug(__FUNCTION__, sprintf('Login successful (%s, %s)', self::SERVER_KNM, self::SERVER_JUDO), 0);
                 $this->WriteAttributeString(self::ATTR_TOKEN_KNM, $jsonMyJudoEU->token);
                 $this->WriteAttributeString(self::ATTR_TOKEN_JUDO, $jsonMyJudoCom->token);
                 $this->SetStatus(IS_ACTIVE);
@@ -1246,17 +1266,23 @@ require_once __DIR__ . '/../libs/WebClient.php';
             }
 
             //check the serial number and sync the devices
-            if ($respShow = $this->SendCommand(self::SERVER_JUDO, ['group' => 'register', 'command' => 'show', 'application' => 'JC'])){
-                $data = json_decode($respShow, true)['data'];
+            $respShow = $this->SendCommand(self::SERVER_JUDO, ['group' => 'register', 'command' => 'show', 'application' => 'JC']);
+            if ($respShow !== false) {
+                $showJson = json_decode($respShow, true);
+                if (!is_array($showJson) || !isset($showJson['data']) || !is_array($showJson['data'])) {
+                    return false;
+                }
+                $data = $showJson['data'];
                 $serialnumber = $this->ReadPropertyString(self::PROP_SERIALNUMBER);
                 if ($serialnumber && !in_array($serialnumber, array_column($data, 'serial number'), true)){
                     $this->SetStatus(self::STATUS_INST_DEVICE_NOT_FOUND);
                     return false;
                 }
 
-                if ($respSync = $this->SendCommand(self::SERVER_KNM, ['group' => 'register', 'command' => 'sync_judo_device', 'data' => $data])){
+                $respSync = $this->SendCommand(self::SERVER_KNM, ['group' => 'register', 'command' => 'sync_judo_device', 'data' => $data]);
+                if ($respSync !== false) {
                     $resp = json_decode($respSync, true);
-                    if ($resp['status'] !== 'ok'){
+                    if (!is_array($resp) || !isset($resp['status']) || $resp['status'] !== 'ok'){
                         return false;
                     }
                 }
