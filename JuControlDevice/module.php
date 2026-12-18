@@ -27,7 +27,7 @@ class JuControlDevice extends IPSModuleStrict
 
     private const ATTR_CAPABILITIES = 'KnownCapabilities';
     private const ATTR_NAME_MIGRATION_VERSION = 'VariableNameMigrationVersion';
-    private const NAME_MIGRATION_TARGET_VERSION = 1;
+    private const NAME_MIGRATION_TARGET_VERSION = 2;
 
     private const LEGACY_TIMERS = ['RefreshTimer', 'SleepTimer'];
     private const LEGACY_SERIAL_IDENT = 'deviceSN';
@@ -87,7 +87,9 @@ class JuControlDevice extends IPSModuleStrict
 
         if ($this->ReadAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION) < self::NAME_MIGRATION_TARGET_VERSION) {
             $this->ResetVariableNames(false);
-            $this->WriteAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, self::NAME_MIGRATION_TARGET_VERSION);
+            if ($this->isTranslationActive()) {
+                $this->WriteAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, self::NAME_MIGRATION_TARGET_VERSION);
+            }
         }
 
         if (!$this->HasActiveParent()) {
@@ -277,6 +279,22 @@ class JuControlDevice extends IPSModuleStrict
                 $this->DisableAction($definition->ident);
             }
         }
+    }
+
+    /**
+     * Die Namensmigration gilt erst als erledigt, wenn Translate() im aktuellen Kontext tatsächlich übersetzt.
+     * Läuft ApplyChanges() in einem Kontext ohne Übersetzung (z. B. Kernel-Start), würde sonst ein
+     * englischer Zustand dauerhaft als „migriert“ markiert und die deutschen Namen nie gesetzt.
+     */
+    private function isTranslationActive(): bool
+    {
+        foreach (VariableCatalog::all() as $definition) {
+            if ($this->Translate($definition->name) !== $definition->name) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function isGroupVisible(string $group): bool
