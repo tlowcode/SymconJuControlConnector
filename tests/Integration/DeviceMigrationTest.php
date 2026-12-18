@@ -142,6 +142,50 @@ final class DeviceMigrationTest extends TestCase
         $this->assertSame('Serial number is missing.', $banner[0]['caption']);
     }
 
+    public function testMigratedV13ISoftSafeInstanceCreatesMicroLeakVariablesAndHandlesActionsWithoutWarnings(): void
+    {
+        $this->seedLegacyInstance();
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+
+        $device = $this->device();
+        $device->ApplyChanges();
+
+        $vars = SymconRuntime::$variables[self::DEVICE_ID];
+        $this->assertArrayHasKey('microLeakAuto', $vars);
+        $this->assertArrayHasKey('microLeakAction', $vars);
+        $this->assertArrayHasKey('microLeakDetected', $vars);
+        $this->assertArrayHasKey('startMicroLeakTest', $vars);
+        $this->assertTrue($vars['microLeakAuto']['action']);
+        $this->assertTrue($vars['microLeakAction']['action']);
+        $this->assertFalse($vars['microLeakDetected']['action']);
+        $this->assertTrue($vars['startMicroLeakTest']['action']);
+
+        $this->gateway->responses[DataFlow::ACTION_EXECUTE_COMMAND] = [
+            'ok' => true,
+            'updatedState' => [],
+        ];
+
+        $warnings = [];
+        set_error_handler(static function (int $severity, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            $device->RequestAction('waterStop', true);
+            $device->RequestAction('microLeakAuto', true);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $commands = $this->gateway->requestsFor(DataFlow::ACTION_EXECUTE_COMMAND);
+        $this->assertCount(2, $commands);
+        $this->assertSame('set_water_stop', $commands[0]['Command']);
+        $this->assertSame('set_micro_leak_config', $commands[1]['Command']);
+        $this->assertSame(['auto' => true, 'closeOnLeak' => false], $commands[1]['Value']);
+    }
+
     private function device(): JuControlDevice
     {
         return SymconRuntime::$instances[self::DEVICE_ID] instanceof JuControlDevice

@@ -30,20 +30,6 @@ class JuControlDevice extends IPSModuleStrict
     private const LEGACY_TIMERS = ['RefreshTimer', 'SleepTimer'];
     private const LEGACY_SERIAL_IDENT = 'deviceSN';
     private const TRIGGER_IDENTS = ['startBatteryTest', 'startMicroLeakTest'];
-    private const CONTEXT_IDENTS = [
-        'Hardness_Normal',
-        'Hardness_Shower',
-        'Hardness_Heater',
-        'Hardness_Watering',
-        'Hardness_Washing',
-        'Time_Shower',
-        'Time_Heater',
-        'Time_Watering',
-        'Time_Washing',
-        'wsHolidayMode',
-        'microLeakAuto',
-        'microLeakAction',
-    ];
 
     public function Create(): void
     {
@@ -91,7 +77,7 @@ class JuControlDevice extends IPSModuleStrict
             return;
         }
 
-        $this->maintainVariables($family, $this->knownCapabilities());
+        $this->maintainVariables($family, $this->effectiveCapabilities());
 
         if (!$this->HasActiveParent()) {
             $this->SetStatus(self::STATUS_NO_GATEWAY);
@@ -259,7 +245,7 @@ class JuControlDevice extends IPSModuleStrict
         $capabilities = $this->capabilityList($payload['Capabilities'] ?? []);
         if ($capabilities !== $this->knownCapabilities()) {
             $this->WriteAttributeString(self::ATTR_CAPABILITIES, json_encode($capabilities, JSON_THROW_ON_ERROR));
-            $this->maintainVariables($family, $capabilities);
+            $this->maintainVariables($family, $this->effectiveCapabilities($capabilities));
         }
 
         $state = is_array($payload['State'] ?? null) ? $payload['State'] : [];
@@ -342,7 +328,8 @@ class JuControlDevice extends IPSModuleStrict
         }
 
         try {
-            $command = ActionMapper::map($ident, $value, $this->currentValues(self::CONTEXT_IDENTS), $this->saltTankCapacityKg());
+            $context = $this->currentValues(ActionMapper::contextIdentsFor($ident));
+            $command = ActionMapper::map($ident, $value, $context, $this->saltTankCapacityKg());
         } catch (InvalidArgumentException $exception) {
             $this->SendDebug(__FUNCTION__, $exception->getMessage(), 0);
 
@@ -410,7 +397,7 @@ class JuControlDevice extends IPSModuleStrict
 
     private function legacySerialNumber(): string
     {
-        if ($this->GetIDForIdent(self::LEGACY_SERIAL_IDENT) === false) {
+        if ($this->findObjectIdByIdent(self::LEGACY_SERIAL_IDENT) === false) {
             return '';
         }
 
@@ -441,9 +428,14 @@ class JuControlDevice extends IPSModuleStrict
         return is_array($decoded) ? $decoded : [];
     }
 
+    private function findObjectIdByIdent(string $ident): int|false
+    {
+        return @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+    }
+
     private function setIfExists(string $ident, mixed $value): void
     {
-        if ($this->GetIDForIdent($ident) !== false) {
+        if ($this->findObjectIdByIdent($ident) !== false) {
             $this->SetValue($ident, $value);
         }
     }
@@ -456,7 +448,7 @@ class JuControlDevice extends IPSModuleStrict
     {
         $values = [];
         foreach ($idents as $ident) {
-            if ($this->GetIDForIdent($ident) !== false) {
+            if ($this->findObjectIdByIdent($ident) !== false) {
                 $values[$ident] = $this->GetValue($ident);
             }
         }
@@ -501,6 +493,22 @@ class JuControlDevice extends IPSModuleStrict
         $decoded = json_decode($this->ReadAttributeString(self::ATTR_CAPABILITIES), true);
 
         return is_array($decoded) ? $this->capabilityList($decoded) : [];
+    }
+
+    /**
+     * Kombiniert statische Geräte-Capabilities aus der Registry mit dynamisch gemeldeten Capabilities.
+     *
+     * @param list<string>|null $dynamicCapabilities
+     * @return list<string>
+     */
+    private function effectiveCapabilities(?array $dynamicCapabilities = null): array
+    {
+        $static = array_map(
+            static fn ($capability): string => $capability->value,
+            DeviceTypeRegistry::resolve($this->configuredDeviceType())->capabilities,
+        );
+
+        return $this->capabilityList(array_merge($static, $dynamicCapabilities ?? $this->knownCapabilities()));
     }
 
     private function serialNumber(): string

@@ -218,6 +218,67 @@ final class DeviceBehaviourTest extends TestCase
         $this->assertFalse($this->device->TestConnection());
     }
 
+    public function testRequestActionOnDeviceWithoutMicroLeakVariablesEmitsNoWarning(): void
+    {
+        SymconRuntime::setProperty(self::DEVICE_ID, 'DeviceType', 'i-soft plus');
+        $this->device->ApplyChanges();
+
+        $this->assertArrayNotHasKey('microLeakAuto', SymconRuntime::$variables[self::DEVICE_ID]);
+        $this->assertArrayNotHasKey('microLeakAction', SymconRuntime::$variables[self::DEVICE_ID]);
+
+        $this->gateway->responses[DataFlow::ACTION_EXECUTE_COMMAND] = [
+            'ok' => true,
+            'updatedState' => ['waterStop' => true],
+        ];
+
+        $warnings = [];
+        set_error_handler(static function (int $severity, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            $this->device->RequestAction('waterStop', true);
+            $this->device->RequestAction('Hardness_Normal', 8);
+            $this->routeState('i-soft plus', ['targetHardness' => 8, 'microLeakAuto' => true]);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $this->assertCount(2, $this->gateway->requestsFor(DataFlow::ACTION_EXECUTE_COMMAND));
+        $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['value']);
+    }
+
+    public function testRequestActionRemainsWarningFreeWhenOptionalContextIdentIsMissing(): void
+    {
+        $this->device->ApplyChanges();
+        unset(SymconRuntime::$variables[self::DEVICE_ID]['microLeakAction']);
+
+        $this->gateway->responses[DataFlow::ACTION_EXECUTE_COMMAND] = [
+            'ok' => true,
+            'updatedState' => ['microLeakAuto' => true],
+        ];
+
+        $warnings = [];
+        set_error_handler(static function (int $severity, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            $this->device->RequestAction('microLeakAuto', true);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $commands = $this->gateway->requestsFor(DataFlow::ACTION_EXECUTE_COMMAND);
+        $this->assertCount(1, $commands);
+        $this->assertSame('set_micro_leak_config', $commands[0]['Command']);
+        $this->assertSame(['auto' => true, 'closeOnLeak' => false], $commands[0]['Value']);
+    }
+
     /**
      * @param array<string, mixed> $state
      * @param list<string> $capabilities

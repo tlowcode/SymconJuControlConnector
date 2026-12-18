@@ -420,7 +420,13 @@ if (!class_exists('IPSModuleStrict')) {
 
         protected function GetIDForIdent(string $Ident): int|false
         {
-            return SymconRuntime::$variables[$this->InstanceID][$Ident]['id'] ?? false;
+            if (isset(SymconRuntime::$variables[$this->InstanceID][$Ident]['id'])) {
+                return SymconRuntime::$variables[$this->InstanceID][$Ident]['id'];
+            }
+
+            trigger_error(sprintf('Object with ident %s could not be found', $Ident), E_USER_WARNING);
+
+            return false;
         }
 
         protected function GetValue(string $Ident): mixed

@@ -141,10 +141,10 @@ final class VariableCatalog
             new VariableDefinition(ident: 'firmwareUpdateAvailable', name: 'Firmware update available', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'diagnostics', families: self::SAFE),
             new VariableDefinition(ident: 'hardnessUnit', name: 'Hardness unit', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_VALUE, group: 'diagnostics', families: self::SAFE),
             new VariableDefinition(ident: 'leakageProtectionDisabled', name: 'Leakage protection disabled', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'diagnostics', families: self::SAFE),
-            new VariableDefinition(ident: 'microLeakAuto', name: 'Micro leakage automatic', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'micro_leak', families: self::SAFE, actionFamilies: self::SAFE, requires: 'micro_leak_test'),
-            new VariableDefinition(ident: 'microLeakAction', name: 'Micro leakage reaction (close)', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'micro_leak', families: self::SAFE, actionFamilies: self::SAFE, requires: 'micro_leak_test'),
-            new VariableDefinition(ident: 'microLeakDetected', name: 'Micro leakage detected', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'micro_leak', families: self::SAFE, requires: 'micro_leak_test'),
-            new VariableDefinition(ident: 'startMicroLeakTest', name: 'Start micro leakage test', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'micro_leak', families: self::SAFE, actionFamilies: self::SAFE, requires: 'micro_leak_test'),
+            new VariableDefinition(ident: 'microLeakAuto', name: 'Micro leakage automatic', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'micro_leak', families: self::SAFE, actionFamilies: self::SAFE, requires: 'leakage_protection'),
+            new VariableDefinition(ident: 'microLeakAction', name: 'Micro leakage reaction (close)', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'micro_leak', families: self::SAFE, actionFamilies: self::SAFE, requires: 'leakage_protection'),
+            new VariableDefinition(ident: 'microLeakDetected', name: 'Micro leakage detected', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'micro_leak', families: self::SAFE, requires: 'leakage_protection'),
+            new VariableDefinition(ident: 'startMicroLeakTest', name: 'Start micro leakage test', type: self::TYPE_BOOLEAN, presentation: self::PRESENTATION_SWITCH, group: 'micro_leak', families: self::SAFE, actionFamilies: self::SAFE, requires: 'leakage_protection'),
         ];
     }
 
