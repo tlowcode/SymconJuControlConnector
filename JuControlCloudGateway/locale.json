@@ -29,7 +29,10 @@
             "Last success: %s | Latency: %s ms | Consecutive errors: %d": "Letzter Erfolg: %s | Latenz: %s ms | Fehler in Folge: %d",
             "never": "nie",
             "Online": "Online",
-            "Offline": "Offline"
+            "Offline": "Offline",
+            "Cloud": "Cloud",
+            "Local (REST)": "Lokal (REST)",
+            "Unknown": "Unbekannt"
         }
     }
 }

@@ -1084,11 +1084,17 @@ class JuControlCloudGateway extends IPSModuleStrict
     {
         $rows = [];
         foreach ($this->getLastKnownDevicesArray() as $device) {
+            $transportLabel = match ((string) ($device['transport'] ?? '')) {
+                'cloud_myjudo_eu', 'cloud_myjudo_com' => $this->Translate('Cloud'),
+                'local_rest' => $this->Translate('Local (REST)'),
+                default => $this->Translate('Unknown'),
+            };
+
             $rows[] = [
                 'serialNumber' => (string) ($device['serialNumber'] ?? ''),
                 'deviceName' => (string) ($device['deviceName'] ?? ''),
                 'status' => ((bool) ($device['online'] ?? false)) ? $this->Translate('Online') : $this->Translate('Offline'),
-                'transport' => (string) ($device['transport'] ?? ''),
+                'transport' => $transportLabel,
             ];
         }
 
