@@ -11,6 +11,7 @@ use JuControl\Tests\Stubs\SymconRuntime;
 use JuControlConfigurator;
 use JuControlDevice;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 
 final class ConfiguratorTest extends TestCase
 {
@@ -139,8 +140,23 @@ final class ConfiguratorTest extends TestCase
         ];
 
         $configurator = $this->createConfigurator(self::GATEWAY_A);
-        $form = json_decode($configurator->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $formJson = $configurator->GetConfigurationForm();
+        $form = json_decode($formJson, true, 512, JSON_THROW_ON_ERROR);
         $values = $this->findAction($form, 'DevicesConfigurator')['values'];
+
+        // Verify raw JSON serializes every create.configuration as a JSON object ({})
+        $formObject = json_decode($formJson, false, 512, JSON_THROW_ON_ERROR);
+        foreach ($formObject->actions as $action) {
+            if (($action->name ?? '') !== 'DevicesConfigurator') {
+                continue;
+            }
+            foreach ($action->values as $row) {
+                if (isset($row->create)) {
+                    $this->assertInstanceOf(stdClass::class, $row->create);
+                    $this->assertInstanceOf(stdClass::class, $row->create->configuration);
+                }
+            }
+        }
 
         $this->assertCount(5, $values);
 
