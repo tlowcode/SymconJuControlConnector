@@ -26,6 +26,7 @@ All notable changes to `SymconJuControlConnector` are documented in this file.
 - Variable names stayed English with a German console: `Translate()` follows the server OS language (`IPS_GetSystemLanguage()`), not the console language. New property `VariableNameLanguage` (`auto`/`de`/`en`); the name migration reruns (`VariableNameMigrationVersion` 3) and whenever the effective language changes, custom user names stay untouched. Name migration and the reset button log their diagnosis to the message log (`JuControlDevice`).
 - Corrected hex encoding for normal hardness (`index=60`/`201`, K1/K2) and sleep duration (`index=171`, K7).
 - Corrected 16-bit LE bitshift bug in `i-soft plus` decoding and MSB-only valve decoding (K9).
+- Completed `i-soft plus` (OptiSoft) cloud parity: wired `set_scene_hardness` (`set waterscene <slug>`), `get_optisoft_waterscene` polling overlay, `contract / service date` fallback when `service date === '0'`, and offline device resync (`show` → `sync_judo_device`) when `EnableOptiSoftRelay` is active.
 - Eliminated `Regeneration = false` fatal error, missing ident warnings, and secret/token leaks in debug logs.
 
 ## [1.3.0] - 2023-02-14

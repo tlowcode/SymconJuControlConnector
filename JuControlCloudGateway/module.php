@@ -12,10 +12,10 @@ use JuControl\Client\Cloud\MyJudoComClient;
 use JuControl\Client\Cloud\MyJudoEuClient;
 use JuControl\Client\Cloud\SystemClock;
 use JuControl\Client\Cloud\TokenStore;
-use JuControl\Codec\ISoftPlusCodec;
 use JuControl\Codec\ISoftSafeCodec;
 use JuControl\Domain\CommandResult;
 use JuControl\Domain\DeviceInfo;
+use JuControl\Domain\DeviceState;
 use JuControl\Domain\DeviceTypeRegistry;
 use JuControl\Domain\HolidayMode;
 use JuControl\Domain\TransportType;
@@ -169,9 +169,7 @@ class JuControlCloudGateway extends IPSModuleStrict
         $clock = $this->getClock();
         $now = $clock->now();
         $euClient = $this->createEuClient();
-        $comClient = $this->createComClient();
         $safeCodec = new ISoftSafeCodec();
-        $plusCodec = new ISoftPlusCodec();
 
         try {
             $rawDevices = $this->withKnmAuth($euClient, fn (): array => $euClient->getDeviceData());
@@ -248,34 +246,66 @@ class JuControlCloudGateway extends IPSModuleStrict
                     'serialNumber' => $sn,
                     'deviceType' => $dt,
                     'waterScene' => $deviceObject,
+                    'online' => $online,
                 ];
             }
         }
 
-        // Poll OptiSoft devices under semaphore protection; failure never breaks SAFE+ devices
-        foreach ($optiSoftEntries as $entry) {
-            $sn = $entry['serialNumber'];
-            try {
-                $combined = $this->withRelaySemaphore(function () use ($comClient, $entry): array {
-                    return $this->withJudoAuth($comClient, function () use ($comClient, $entry): array {
-                        $comClient->disconnect();
-                        $comClient->connect($entry['serialNumber'], $entry['deviceType']);
-
-                        return $comClient->getCombinedData();
-                    });
-                });
-
-                $combined['serial number'] = $combined['serial number'] ?? $sn;
-                $combined['wtuType'] = $combined['wtuType'] ?? $entry['deviceType'];
-                $state = $plusCodec->decode($combined, $entry['waterScene'], $now);
-
-                if (!$this->isInCooldown($cooldowns, $sn, $now)) {
-                    $payload = $this->mergeStatsIntoStatePayload($state->toArray(), $deviceStats[$sn] ?? null);
-                    $deviceStates[$sn] = $payload;
-                    $this->sendStateUpdateToChildren($payload);
+        // Sync OptiSoft devices (show -> sync_judo_device) only when relay is enabled and an OptiSoft device is offline or disappeared
+        $enableRelay = $this->ReadPropertyBoolean('EnableOptiSoftRelay');
+        $needsOptiSoftSync = false;
+        if ($enableRelay) {
+            $seenOptiSoftSerials = [];
+            foreach ($optiSoftEntries as $entry) {
+                $seenOptiSoftSerials[$entry['serialNumber']] = true;
+                if (!$entry['online']) {
+                    $needsOptiSoftSync = true;
                 }
-            } catch (Throwable $e) {
-                $this->SendDebug('OptiSoft', SecretSanitizer::sanitizeString($e->getMessage()), 0);
+            }
+            if (!$needsOptiSoftSync) {
+                foreach ($this->getLastKnownDevicesArray() as $knownDevice) {
+                    $knownSn = is_string($knownDevice['serialNumber'] ?? null) ? $knownDevice['serialNumber'] : '';
+                    $knownDt = is_string($knownDevice['deviceType'] ?? null) ? $knownDevice['deviceType'] : '';
+                    if ($knownSn !== '' && DeviceTypeRegistry::isOptiSoftCompatible($knownDt) && !isset($seenOptiSoftSerials[$knownSn])) {
+                        $needsOptiSoftSync = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($needsOptiSoftSync || $optiSoftEntries !== []) {
+            $facade = $this->buildFacade();
+
+            if ($needsOptiSoftSync) {
+                try {
+                    $this->withRelaySemaphore(static fn (): bool => $facade->syncOptiSoftDevices());
+                } catch (Throwable $e) {
+                    $this->SendDebug('OptiSoftSync', SecretSanitizer::sanitizeString($e->getMessage()), 0);
+                }
+            }
+
+            // Poll OptiSoft devices under semaphore protection; failure never breaks SAFE+ devices
+            foreach ($optiSoftEntries as $entry) {
+                $sn = $entry['serialNumber'];
+                try {
+                    $state = $this->withRelaySemaphore(
+                        static fn (): DeviceState => $facade->pollOptiSoftDevice(
+                            $sn,
+                            $entry['deviceType'],
+                            $entry['waterScene'],
+                            $now,
+                        ),
+                    );
+
+                    if (!$this->isInCooldown($cooldowns, $sn, $now)) {
+                        $payload = $this->mergeStatsIntoStatePayload($state->toArray(), $deviceStats[$sn] ?? null);
+                        $deviceStates[$sn] = $payload;
+                        $this->sendStateUpdateToChildren($payload);
+                    }
+                } catch (Throwable $e) {
+                    $this->SendDebug('OptiSoft', SecretSanitizer::sanitizeString($e->getMessage()), 0);
+                }
             }
         }
 
@@ -816,28 +846,6 @@ class JuControlCloudGateway extends IPSModuleStrict
             return $operation();
         } catch (AuthExpiredException) {
             $store->setTokenKnm(null);
-            $client->login(trim($this->ReadPropertyString('Username')), $this->ReadPropertyString('Password'));
-
-            return $operation();
-        }
-    }
-
-    /**
-     * @template T
-     * @param callable(): T $operation
-     * @return T
-     */
-    private function withJudoAuth(MyJudoComClient $client, callable $operation): mixed
-    {
-        $store = $this->createTokenStore();
-        if ($store->getTokenJudo() === null) {
-            $client->login(trim($this->ReadPropertyString('Username')), $this->ReadPropertyString('Password'));
-        }
-
-        try {
-            return $operation();
-        } catch (AuthExpiredException) {
-            $store->setTokenJudo(null);
             $client->login(trim($this->ReadPropertyString('Username')), $this->ReadPropertyString('Password'));
 
             return $operation();

@@ -349,6 +349,67 @@ final class CloudGatewayTest extends TestCase
         $this->assertSame('Cloud', $detectedRows[1]['transport']);
     }
 
+    public function testOptiSoftSetSceneHardnessAndOfflineSyncRespectRelayFlag(): void
+    {
+        $http = new FakeHttpClient();
+        $http->enqueueJson(['status' => 'ok']); // set_scene_hardness on myjudo.eu
+
+        $gateway = $this->createGateway(100, $http, new FakeClock(1766060400), 'alice', 'secret');
+        SymconRuntime::$attributes[100]['TokenKnm'] = 'knm-tok';
+        SymconRuntime::$attributes[100]['TokenJudo'] = 'judo-tok';
+        $gateway->ApplyChanges();
+
+        $cmdResp = DataFlow::decode($gateway->ForwardData(DataFlow::encodeToParent(DataFlow::ACTION_EXECUTE_COMMAND, [
+            'SerialNumber' => '00000001',
+            'DeviceType' => 'i-soft plus',
+            'Command' => DataFlow::CMD_SET_SCENE_HARDNESS,
+            'Value' => ['scene' => 'watering', 'hardness' => 10],
+        ])));
+        $this->assertTrue($cmdResp['ok']);
+        $this->assertStringContainsString('command=set%20waterscene%20watering&serialnumber=00000001&parameter=10', $http->requests[0]->url);
+
+        // When EnableOptiSoftRelay is false, offline i-soft plus must NOT trigger show/sync_judo_device
+        SymconRuntime::setProperty(100, 'EnableOptiSoftRelay', false);
+        $http->enqueueJson([
+            'status' => 'ok',
+            'data' => [[
+                'serialnumber' => '00000001',
+                'status' => 'offline',
+                'data' => [['dt' => 'i-soft plus']],
+            ]],
+        ]);
+        $this->assertTrue($gateway->Poll());
+        $this->assertCount(2, $http->requests);
+
+        // When EnableOptiSoftRelay is true and offline i-soft plus appears, show -> sync_judo_device runs under semaphore
+        SymconRuntime::setProperty(100, 'EnableOptiSoftRelay', true);
+        SymconRuntime::$semaphoreLog = [];
+        $plusFixture = $this->loadJsonFixture('isoft_plus_combined_data.json');
+        $plusFixture['data']['service date'] = '1797596400';
+
+        $http->enqueueJson([
+            'status' => 'ok',
+            'data' => [[
+                'serialnumber' => '00000001',
+                'status' => 'offline',
+                'waterscene' => 'normal',
+                'data' => [['dt' => 'i-soft plus']],
+            ]],
+        ]);
+        $http->enqueueJson(['status' => 'ok', 'data' => [['serial number' => '00000001', 'wtuType' => 'i-soft plus']]]); // show
+        $http->enqueueJson(['status' => 'ok']); // sync_judo_device
+        $http->enqueueJson(['status' => 'ok']); // disconnect
+        $http->enqueueJson(['status' => 'ok']); // connect
+        $http->enqueueJson($plusFixture);       // combined data
+        $http->enqueueJson(['status' => 'ok', 'data' => ['waterscene' => 'heaterfilling']]); // get_optisoft_waterscene
+
+        $this->assertTrue($gateway->Poll());
+        $this->assertSame([], SymconRuntime::$activeSemaphores);
+        $this->assertStringContainsString('command=show&application=JC', $http->requests[3]->url);
+        $this->assertStringContainsString('command=sync_judo_device', $http->requests[4]->url);
+        $this->assertStringContainsString('command=get_optisoft_waterscene', $http->requests[8]->url);
+    }
+
     private function createGateway(
         int $id,
         FakeHttpClient $http,

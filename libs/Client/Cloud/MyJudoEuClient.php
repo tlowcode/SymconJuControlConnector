@@ -86,14 +86,22 @@ final class MyJudoEuClient
     }
 
     /**
+     * Synchronizes OptiSoft devices discovered via my-judo.com `show` into myjudo.eu.
+     *
+     * @param list<array<string, mixed>> $devices
      * @return array<string, mixed>
      */
-    public function syncJudoDevice(): array
+    public function syncJudoDevice(array $devices = []): array
     {
-        return $this->request([
+        $params = [
             'group' => 'register',
             'command' => 'sync_judo_device',
-        ]);
+        ];
+        if ($devices !== []) {
+            $params['data'] = $devices;
+        }
+
+        return $this->request($params);
     }
 
     /**
@@ -419,7 +427,7 @@ final class MyJudoEuClient
     }
 
     /**
-     * @param array<string, string|int> $params
+     * @param array<string, mixed> $params
      * @return array<string, mixed>
      */
     private function request(array $params, bool $includeToken = true, bool $allowRequestedStatus = false): array
