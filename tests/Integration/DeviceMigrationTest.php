@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace JuControl\Tests\Integration;
 
 use JuControl\Protocol\DataFlow;
+use JuControl\Symcon\VariableCatalog;
 use JuControl\Tests\Stubs\FakeCloudGateway;
 use JuControl\Tests\Stubs\SymconRuntime;
 use JuControlDevice;
@@ -265,7 +266,7 @@ final class DeviceMigrationTest extends TestCase
         $this->assertSame('Wasserstop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
         $this->assertSame('Wasserverbrauch heute', SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name']);
         $this->assertSame('Meine Wunschhärte Keller', SymconRuntime::$variables[self::DEVICE_ID]['targetHardness']['name']);
-        $this->assertSame(1, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
+        $this->assertSame(2, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
 
         // Zweites ApplyChanges führt die Auto-Migration nicht erneut aus
         SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name'] = 'Water today';
@@ -285,6 +286,122 @@ final class DeviceMigrationTest extends TestCase
             ['field' => 'ActionResultLabel', 'parameter' => 'caption', 'value' => '1 Variablennamen aktualisiert.'],
             SymconRuntime::$formFieldUpdates[self::DEVICE_ID],
         );
+    }
+
+    public function testNewVariablesAreCreatedWithGermanNamesWhenSymconRunsInGerman(): void
+    {
+        $de = $this->germanTranslations();
+        $device = $this->createGermanDevice($de);
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+
+        $device->ApplyChanges();
+
+        $variables = SymconRuntime::$variables[self::DEVICE_ID];
+        $this->assertNotEmpty($variables);
+        foreach ($variables as $ident => $variable) {
+            $definition = VariableCatalog::byIdent((string) $ident);
+            $this->assertNotNull($definition, 'Unexpected variable ' . $ident);
+            $this->assertSame($de[$definition->name], $variable['name'], 'Variable ' . $ident . ' must be created with the German name');
+        }
+
+        $this->assertSame('Wasserstop', $variables['waterStop']['name']);
+        $this->assertSame('Ziel-Wasserhärte', $variables['targetHardness']['name']);
+        $this->assertSame('Rohwasserhärte', $variables['inputHardness']['name']);
+        $this->assertSame('Salzvorrat', $variables['saltLevel']['name']);
+        $this->assertSame(2, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
+    }
+
+    public function testMigrationVersionBumpRenamesEnglishDefaultNamesAndKeepsCustomNames(): void
+    {
+        $de = $this->germanTranslations();
+        $device = $this->createGermanDevice($de);
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+
+        // Zustand nach dem früheren Migrationslauf (Version 1), der englische Standardnamen hinterlassen hat
+        SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion'] = 1;
+        $this->seedVariable('waterStop', 61001, 'Water stop');
+        $this->seedVariable('inputHardness', 61002, 'Input water hardness');
+        $this->seedVariable('Hardness_Shower', 61003, "Water scene hardness 'Shower'");
+        $this->seedVariable('waterToday', 61004, 'waterToday');
+        $this->seedVariable('targetHardness', 61005, 'Meine Wunschhärte Keller');
+
+        $device->ApplyChanges();
+
+        $variables = SymconRuntime::$variables[self::DEVICE_ID];
+        $this->assertSame('Wasserstop', $variables['waterStop']['name']);
+        $this->assertSame('Rohwasserhärte', $variables['inputHardness']['name']);
+        $this->assertSame("Wasserszenenhärte 'Duschen'", $variables['Hardness_Shower']['name']);
+        $this->assertSame('Wasserverbrauch heute', $variables['waterToday']['name']);
+        $this->assertSame('Meine Wunschhärte Keller', $variables['targetHardness']['name']);
+        $this->assertSame(2, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
+    }
+
+    public function testMigrationIsRetriedUntilTranslationIsActiveInTheCurrentContext(): void
+    {
+        $de = $this->germanTranslations();
+        $device = $this->createGermanDevice($de);
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+        $this->seedVariable('waterStop', 61001, 'Water stop');
+
+        // ApplyChanges ohne Übersetzungskontext (z. B. Kernel-Start): englisch bleibt, Migration gilt nicht als erledigt
+        $device->translationActive = false;
+        $device->ApplyChanges();
+
+        $this->assertSame('Water stop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
+        $this->assertSame(0, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion'] ?? 0);
+
+        // Nächster ApplyChanges in deutschem Kontext holt die Umbenennung nach
+        $device->translationActive = true;
+        $device->ApplyChanges();
+
+        $this->assertSame('Wasserstop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
+        $this->assertSame(2, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function germanTranslations(): array
+    {
+        /** @var array<string, string> $de */
+        $de = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/JuControlDevice/locale.json'), true, 512, JSON_THROW_ON_ERROR)['translations']['de'];
+
+        return $de;
+    }
+
+    /**
+     * @param array<string, string> $de
+     */
+    private function createGermanDevice(array $de): JuControlDevice
+    {
+        $device = new class (self::DEVICE_ID, $de) extends JuControlDevice {
+            public bool $translationActive = true;
+
+            /** @param array<string, string> $de */
+            public function __construct(int $instanceId, private readonly array $de)
+            {
+                parent::__construct($instanceId);
+            }
+
+            protected function Translate(string $Text): string
+            {
+                return $this->translationActive ? ($this->de[$Text] ?? $Text) : $Text;
+            }
+        };
+
+        SymconRuntime::registerInstance(self::DEVICE_ID, $device, DataFlow::MODULE_DEVICE, self::GATEWAY_ID);
+        $device->Create();
+        SymconRuntime::setProperty(self::DEVICE_ID, 'DeviceType', '0x33');
+        SymconRuntime::setProperty(self::DEVICE_ID, 'SerialNumber', '00000001');
+
+        return $device;
+    }
+
+    private function seedVariable(string $ident, int $id, string $name): void
+    {
+        SymconRuntime::$variables[self::DEVICE_ID][$ident] = [
+            'id' => $id, 'name' => $name, 'type' => 0, 'presentation' => [], 'position' => 0, 'value' => false, 'action' => false,
+        ];
     }
 
     private function device(): JuControlDevice
