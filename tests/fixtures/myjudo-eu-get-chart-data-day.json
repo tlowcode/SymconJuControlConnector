@@ -1,0 +1,46 @@
+{
+  "_source": "myjudo.eu register/get_chart_data (day)",
+  "_captured": "2026-12-18 (HAR, WebKit Web Inspector)",
+  "_anonymized": "token/serial/ewuid/PII durch Platzhalter ersetzt",
+  "request": {
+    "method": "GET",
+    "url": "https://www.myjudo.eu/interface/",
+    "query": {
+      "token": "<TOKEN>",
+      "group": "register",
+      "command": "get_chart_data",
+      "serialnumber": "<SERIAL>",
+      "date": "18122026",
+      "parameter": "day",
+      "init": "0"
+    }
+  },
+  "response": {
+    "status": "ok",
+    "data": "00000000000000000000009800000017000000C6000000120000000000000000",
+    "wd": null
+  },
+  "_expected_decoded": {
+    "unit": "Liter je 3-h-Block, uint32 big-endian hex",
+    "buckets": [
+      "00-03",
+      "03-06",
+      "06-09",
+      "09-12",
+      "12-15",
+      "15-18",
+      "18-21",
+      "21-24"
+    ],
+    "values": [
+      0,
+      0,
+      152,
+      23,
+      198,
+      18,
+      0,
+      0
+    ]
+  }
+}

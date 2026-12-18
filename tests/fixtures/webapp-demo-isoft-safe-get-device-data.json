@@ -1,0 +1,168 @@
+{
+  "_source": "Öffentliche Demo-Registerdaten aus https://www.myjudo.eu/js/connection.js (fakeData), keine Nutzerdaten",
+  "_note": "Struktur der Felder außerhalb von data[0].data an knm_config.js/_dataView.js angelehnt; Werte der Szenenfelder sind Platzhalter",
+  "response": {
+    "status": "ok",
+    "data": [
+      {
+        "serialnumber": "<SERIAL>",
+        "status": "online",
+        "waterscene": "normal",
+        "disable_time": "",
+        "waterscene_normal": "8",
+        "hardness_shower": "4",
+        "hardness_watering": "A",
+        "hardness_heater": "1",
+        "hardness_washing": "1",
+        "waterscene_time": "2",
+        "waterscene_time_garden": "2",
+        "waterscene_time_heater": "2",
+        "waterscene_time_washing": "1",
+        "utc_offset": "0",
+        "auto_time_change": "1",
+        "errors": [],
+        "data": [
+          {
+            "dt": "0x33",
+            "da": "0x1",
+            "sv": "<EWAC_SV>",
+            "hv": "<EWAC_HV>",
+            "data": {
+              "1": {
+                "data": "680902",
+                "st": "OK",
+                "er": ""
+              },
+              "2": {
+                "data": "0A05",
+                "st": "OK",
+                "er": ""
+              },
+              "3": {
+                "data": "CF9E0200",
+                "st": "OK",
+                "er": ""
+              },
+              "5": {
+                "data": "0917F301",
+                "st": "OK",
+                "er": ""
+              },
+              "6": {
+                "data": "5CB9DE52",
+                "st": "OK",
+                "er": ""
+              },
+              "7": {
+                "data": "E61500000100",
+                "st": "OK",
+                "er": ""
+              },
+              "8": {
+                "data": "955A0100",
+                "st": "OK",
+                "er": ""
+              },
+              "9": {
+                "data": "92F20000",
+                "st": "OK",
+                "er": ""
+              },
+              "10": {
+                "data": "00",
+                "st": "OK",
+                "er": ""
+              },
+              "12": {
+                "data": "00",
+                "st": "OK",
+                "er": ""
+              },
+              "14": {
+                "data": "0D17F301",
+                "st": "OK",
+                "er": ""
+              },
+              "63": {
+                "data": "37",
+                "st": "OK",
+                "er": ""
+              },
+              "92": {
+                "data": "0000",
+                "st": "OK",
+                "er": ""
+              },
+              "93": {
+                "data": "01010B64B8",
+                "st": "OK",
+                "er": ""
+              },
+              "94": {
+                "data": "8B515C00",
+                "st": "OK",
+                "er": ""
+              },
+              "790": {
+                "data": "0:00030F380800100008081D003606C7000000000000005D1C4C091D0238005500",
+                "st": "OK",
+                "er": ""
+              },
+              "791": {
+                "data": "1:C00000001144380E081C0C01060100007D002F00000001006900910C24010502",
+                "st": "OK",
+                "er": ""
+              },
+              "792": {
+                "data": "2:003C32000000000048000000D007E80332000002D007E803002FC703320000FF",
+                "st": "OK",
+                "er": ""
+              },
+              "793": null,
+              "794": null,
+              "lu": "31/8/2020 - 15:55:34"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "_expected_decoded_per_js": {
+    "swVersion": "2.09",
+    "hwVersion": "5.10",
+    "deviceNumber": 171727,
+    "runtime_days_hours_minutes": "499:23:9",
+    "initDate_unix": 1555684946,
+    "service": {
+      "daysToNextService": 233,
+      "registeredServices": 0,
+      "requestedServices": 1
+    },
+    "totalWater_l": 88725,
+    "softWater_l": 62098,
+    "hardnessUnit": 0,
+    "battery": {
+      "capacityPercent": 100,
+      "upsStatusBits": "00001011 (Bit0 NSM vorhanden, Bit1 24V OK, Bit3 Relais an)"
+    },
+    "salt": {
+      "grams": 20875,
+      "rangeDays": 92,
+      "percent_js": "ceil(20.875/5)*5=25kg -> 50%"
+    },
+    "targetHardness_790_8": 8,
+    "rawHardness_790_10": 29,
+    "inputHardness_js_790_26": "29/2+2 = 16",
+    "flow_lph": 0,
+    "regenerationActive_791_0": 0,
+    "regenerationCount": 517,
+    "waterstopClosed_792_0_bit7": 0,
+    "holidayActive_792_0_bit0": 0,
+    "sleepHours_792_9": 0,
+    "holidayConfig_792_18": "00000000",
+    "sleepDuration_792_19": 2,
+    "maxFlow_lph": 2000,
+    "maxQuantity_l": 1000,
+    "maxDuration_min": 50
+  }
+}

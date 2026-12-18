@@ -1,0 +1,23 @@
+{
+  "_source": "myjudo.eu register/check-update",
+  "_captured": "2026-12-18 (HAR, WebKit Web Inspector)",
+  "_anonymized": "token/serial/ewuid/PII durch Platzhalter ersetzt",
+  "request": {
+    "method": "GET",
+    "url": "https://www.myjudo.eu/interface/",
+    "query": {
+      "token": "<TOKEN>",
+      "group": "register",
+      "command": "check-update",
+      "serial_number": "<SERIAL>",
+      "parameter": "0x33",
+      "l": "de"
+    }
+  },
+  "response": {
+    "status": "ok",
+    "data": {
+      "available": false
+    }
+  }
+}
