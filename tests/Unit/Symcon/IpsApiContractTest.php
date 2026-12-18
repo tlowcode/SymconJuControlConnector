@@ -121,12 +121,14 @@ final class IpsApiContractTest extends TestCase
         'IPS_GetInstance',
         'IPS_GetInstanceListByModuleID',
         'IPS_GetKernelRunlevel',
+        'IPS_GetName',
         'IPS_GetObjectIDByIdent',
         'IPS_GetProperty',
         'IPS_HasChildren',
         'IPS_SemaphoreEnter',
         'IPS_SemaphoreLeave',
         'IPS_SetHidden',
+        'IPS_SetName',
         'IPS_VariableExists',
     ];
 
