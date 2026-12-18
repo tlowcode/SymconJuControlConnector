@@ -1,77 +1,70 @@
 # JuControlDevice
-Instanz einer JUDO Wasserenthärtungsanlage. Ab Version 2.0 bezieht das Gerät seine Daten über ein `JuControlCloudGateway` und hat keine eigene Anmeldung mehr.
 
-### Inhaltsverzeichnis
+## Deutsch
 
-1. [Funktionsumfang](#1-funktionsumfang)
-2. [Voraussetzungen](#2-voraussetzungen)
-3. [Einrichten der Instanzen in IP-Symcon](#3-einrichten-der-instanzen-in-ip-symcon)
-4. [Upgrade von Version 1.x](#4-upgrade-von-version-1x)
-5. [Status-Codes](#5-status-codes)
-6. [PHP-Befehlsreferenz](#6-php-befehlsreferenz)
+Gerätemodul (`type: 3`, Prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`) für JUDO-Wasserenthärtungsanlagen (`i-soft safe` `0x33`/`0x56`, `i-soft SAFE+` `0x57`, `i-soft K SAFE+` `0x42`/`0x51`/`0x67`, `i-soft plus`).
 
-### 1. Funktionsumfang
+> **Upgrade von v1.3:** Alle 42 v1.3-Variablen-Idents und Archiv-Historien bleiben erhalten. Siehe [MIGRATION.md](../MIGRATION.md).
 
-Zeigt Zustand, Wasserhärte, Salzvorrat, Wasserszenen, Urlaubs- und Schlafmodus sowie Batterie- und Notstromdaten der Anlage an und steuert sie. Unterstützte Gerätetypen:
+### Eigenschaften
+| Eigenschaft | Typ | Standard | Beschreibung |
+|---|---|---|---|
+| `SerialNumber` | String | `""` | Gerätenummer (Seriennummer) der Anlage |
+| `DeviceType` | String | `0x33` | Gerätetyp (`0x33`, `0x56`, `0x57`, `0x42`, `0x51`, `0x67`, `i-soft plus`) |
+| `ShowWaterSceneConfig` | Boolean | `true` | Wasserszenen-Konfigurationsvariablen anzeigen |
+| `ShowDiagnosticVariables` | Boolean | `true` | Erweiterte Diagnose- und Servicevariablen anzeigen |
 
-* JUDO i-soft safe (0x33, 0x56) und i-soft SAFE+ (0x57)
-* JUDO i-soft K SAFE+ (0x42, 0x51, 0x67), die Variablen entsprechen der Safe-Familie
-* JUDO i-soft plus
+### Variablennamen-Migration & Reset
+- Beim ersten `ApplyChanges()` nach einem Update von v1.x (oder einer früheren `testing-v2`-Version) werden Variablen mit bekannten Standardnamen automatisch auf die deutschen Standardnamen umbenannt. Eigene Nutzernamen bleiben erhalten.
+- Über den Button **„Variablennamen neu setzen“** im Formular lässt sich dies jederzeit wiederholen (Checkbox **„Auch eigene Variablennamen überschreiben“** standardmäßig aus).
+- Variablen mit Kindobjekten (Ereignisse, Skripte, Links) werden beim Ausblenden einer Gruppe nie gelöscht, sondern sicher versteckt (`IPS_SetHidden`) und ihre Aktion deaktiviert.
 
-Aktionen werden über das `JuControlCloudGateway` als Befehl gesendet. Eine Variable ändert sich erst, wenn der Befehl bestätigt wurde. Die Statusvariablen werden durch Zustandsmeldungen des Gateways aktualisiert.
+### Wichtiger Hinweis zu „Wasserstop öffnen“ / „Sleep aus“ (`index=73`)
+Geräteseitig öffnet das JUDO-Kommando `index=73` den Leckageschutz **und** beendet gleichzeitig einen aktiven Urlaubs- oder Sleepmodus.
 
-### 2. Voraussetzungen
+### Statusvariablen (Auswahl & Gruppen)
+- **Kern (`core`):** `deviceState`, `deviceType`, `deviceSN`, `deviceID`, `swVersion`, `hwVersion`, `ccuVersion`, `inputHardness`, `targetHardness`, `saltLevel`, `rangeSaltPercent`, `rangeSaltDays`, `currentFlow`, `totalWater`, `totalRegeneration`, `Regeneration` *(schaltbar: nur Start)*, `InstallationDate`, `nextService`, `nextServiceDate`, `totalService`, `waterToday`, `waterYesterday`, `setSaltStock` *(schaltbar)*
+- **Leckageschutz (`leakage_protection`):** `waterStop` *(schaltbar)*, `wsMaxPeriodOfUse` *(schaltbar)*, `wsMaxQuantity` *(schaltbar)*, `wsMaxWaterFlow` *(schaltbar)*, `wsHolidayMode` *(schaltbar)*, `holiday` *(schaltbar)*, `sleepMode` *(schaltbar)*, `wsSleepModeDuration` *(schaltbar)*, `leakageReason`, `activeWarning`, `microLeakAuto` *(schaltbar)*, `microLeakAction` *(schaltbar)*, `microLeakDetected`, `startMicroLeakTest` *(schaltbar)*
+- **Wasserszenen (`water_scenes`):** `activeScene` *(schaltbar)*, `remainingTime`, `Hardness_Normal/Shower/Heater/Watering/Washing` *(schaltbar)*, `Time_Shower/Heater/Watering/Washing` *(schaltbar)*
+- **Notstrommodul (`emergency_supply`, dynamisch):** `hasEmergencySupply`, `batteryState`, `batteryRuntime`, `upsOnBattery`, `upsLowBattery`, `batteryVoltage`, `startBatteryTest` *(schaltbar)*
+- **Diagnose (`diagnostics`, optional):** `softWaterTotal`, `operatingHours`, `requestedServices`, `dataStale`, `firmwareUpdateAvailable`, `hardnessUnit`, `leakageProtectionDisabled`
 
-- IP-Symcon ab Version 8.2
-- Eine Instanz `JuControlCloudGateway` mit gültigen Zugangsdaten
+### PHP-Befehlsreferenz
+- `JCD_RefreshData(int $InstanceID): bool` — Fordert beim verbundenen Gateway ein sofortiges Update an.
+- `JCD_TestConnection(int $InstanceID): bool` — Prüft die Verbindung über das verbundene Gateway.
+- `JCD_ResetVariableNames(int $InstanceID, bool $OverwriteCustomNames = false): int` — Setzt Variablennamen auf die lokalisierten Standardnamen zurück und liefert die Anzahl der umbenannten Variablen.
 
-### 3. Einrichten der Instanzen in IP-Symcon
+### Geplant für v2.1+
+Lokale JUDO REST-API (`JuControlLocalGateway`, `i-soft PRO`), weitere Gerätetypen (`ZEWA i-SAFE`, `i-dos`), Härte-Einheit/Gerätesprache setzen, Geräteuhr.
 
-1. Eine Instanz `JuControlCloudGateway` anlegen und Benutzername sowie Passwort eintragen.
-2. Eine Instanz `JuControlDevice` anlegen. Das Gateway wird als übergeordnete Instanz gewählt.
-3. Gerätetyp und Gerätenummer (Seriennummer) eintragen.
-4. Die Konfiguration speichern. Der Status wechselt auf `Aktiv (102)`, sobald Gateway und Gerät erreichbar sind.
+---
 
-Die Optionen **Wasserszenen-Variablen anzeigen** und **Diagnose-Variablen anzeigen** blenden die jeweiligen Variablen aus. Beim Ausblenden werden diese Variablen entfernt. Beim Wieder-Einblenden werden sie neu angelegt.
+## English
 
-### 4. Upgrade von Version 1.x
+Device module (`type: 3`, prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`) for JUDO water softeners (`i-soft safe` `0x33`/`0x56`, `i-soft SAFE+` `0x57`, `i-soft K SAFE+` `0x42`/`0x51`/`0x67`, `i-soft plus`).
 
-Bestehende Instanzen behalten ihre Objekt-IDs, Variablen-Idents und Verläufe. Für das Upgrade gilt:
+> **Upgrading from v1.3:** All 42 v1.3 variable idents and archive histories are preserved. See [MIGRATION.md](../MIGRATION.md).
 
-- Die bisherigen Felder Benutzername, Passwort und Aktualisierungsintervall werden nicht mehr benötigt. Die Zugangsdaten stehen jetzt im Gateway.
-- Ist die Gerätenummer leer, zeigt die Konfiguration einen Hinweis. Ist sie in der Variable `deviceSN` aus Version 1.x vorhanden, kann sie mit **Seriennummer aus Bestandsdaten übernehmen** übernommen werden. Danach speichern.
-- Die Timer `RefreshTimer` und `SleepTimer` aus Version 1.x werden entfernt. Die Abfrage übernimmt das Gateway.
-- Die Funktionen `JCD_Wakeup` und `JCD_SendCommand` sind entfernt. Verwenden Sie stattdessen die Variablen-Aktionen.
-- Die Funktionen `JCD_RefreshData` und `JCD_TestConnection` bleiben erhalten.
+### Properties
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `SerialNumber` | String | `""` | Device serial number |
+| `DeviceType` | String | `0x33` | Device type (`0x33`, `0x56`, `0x57`, `0x42`, `0x51`, `0x67`, `i-soft plus`) |
+| `ShowWaterSceneConfig` | Boolean | `true` | Show water scene configuration variables |
+| `ShowDiagnosticVariables` | Boolean | `true` | Show extended diagnostic and service variables |
 
-### 5. Status-Codes
+### Variable Name Migration & Reset
+- On the first `ApplyChanges()` after upgrading, variables with known default names are automatically renamed to the localized German standard names while preserving custom user-defined names.
+- The **“Reset variable names”** button allows re-running this at any time (with an optional **“Also overwrite custom variable names”** checkbox, off by default).
+- Variables with child objects (events, scripts, links) are never deleted when hiding a group; they are safely hidden (`IPS_SetHidden`) and their action is disabled.
 
-| Code | Bedeutung |
-|------|-----------|
-| 102 | Aktiv |
-| 202 | Falscher Geräte-Typ erkannt |
-| 203 | Das Gerät ist nicht erreichbar |
-| 204 | Gerät nicht gefunden |
-| 205 | Die Angaben sind noch unvollständig (Gerätetyp oder Gerätenummer fehlt) |
-| 206 | Kein Cloud-Gateway verbunden |
-| 207 | Cloud-Gateway nicht erreichbar |
+### Side Effect of Opening Water Stop / Stopping Sleep (`index=73`)
+On JUDO SAFE devices, command `index=73` opens the leakage protection valve **and** simultaneously ends an active holiday or sleep mode.
 
-### 6. PHP-Befehlsreferenz
+### PHP Function Reference
+- `JCD_RefreshData(int $InstanceID): bool` — Requests an immediate refresh from the connected gateway.
+- `JCD_TestConnection(int $InstanceID): bool` — Tests the connection via the connected gateway.
+- `JCD_ResetVariableNames(int $InstanceID, bool $OverwriteCustomNames = false): int` — Resets variable names to localized standard names and returns the number of renamed variables.
 
-`boolean JCD_RefreshData(integer $InstanzID);`
-Fordert beim Gateway eine Aktualisierung aller Geräte an. Liefert `true`, wenn das Gateway die Anfrage angenommen hat.
-
-`boolean JCD_TestConnection(integer $InstanzID);`
-Prüft die Verbindung über das Gateway. Liefert `true` bei Erfolg.
-
-Beispiel:
-
-```php
-JCD_RefreshData(12345);
-```
-
-Variablen werden über `RequestAction` gesteuert, zum Beispiel:
-
-```php
-RequestAction(IPS_GetObjectIDByIdent('waterStop', 12345), true);
-```
+### Planned for v2.1+
+Local JUDO REST API (`JuControlLocalGateway`, `i-soft PRO`), additional device types (`ZEWA i-SAFE`, `i-dos`), setting hardness unit/device language, and device clock settings.

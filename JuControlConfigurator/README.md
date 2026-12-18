@@ -1,28 +1,25 @@
 # JuControlConfigurator
 
-Konfigurator-Instanz zum Erkennen und 1-Klick-Anlegen von JUDO Geräten über ein verbundenes `JuControlCloudGateway`.
+## Deutsch
 
-### Inhaltsverzeichnis
+Konfigurator-Modul (`type: 4`, Prefix `JCC`) zum Auflisten und Anlegen von `JuControlDevice`-Instanzen am verbundenen `JuControlCloudGateway`.
 
-1. [Funktionsumfang](#1-funktionsumfang)
-2. [Voraussetzungen](#2-voraussetzungen)
-3. [Einrichten in IP-Symcon](#3-einrichten-in-ip-symcon)
+### Funktionsumfang
+- Fragt die Geräteliste über den DataFlow vom verbundenen Gateway ab (inkl. Button **„Geräte neu laden“**)
+- Zeigt für jedes Gerät **Name**, **Seriennummer**, **Gerätetyp**, **Familie**, **Status** und **Transport** an
+- Erkennt bestehende `JuControlDevice`-Instanzen am selben Parent anhand der Seriennummer (keine Duplikate)
+- Bietet 1-Klick-Anlage für unterstützte Enthärter (`i-soft safe`, `i-soft SAFE+`, `i-soft K SAFE+`, `i-soft plus`)
+- Listet noch nicht unterstützte Familien (`i-soft PRO`, `SOFTwell`, `ZEWA i-SAFE`, `i-dos`) transparent als *„Nicht unterstützt (geplant)“*
 
-### 1. Funktionsumfang
+---
 
-- Fragt alle bekannten Geräte über das verbundene Gateway ab (`GetDevices`).
-- Zeigt Name, Seriennummer, Klartext-Gerätetyp, Online-Status und Transport an.
-- Ordnet bereits am selben Gateway angelegte `JuControlDevice`-Instanzen über ihre Seriennummer zu (keine Duplikate). Instanzen an einem anderen Gateway werden nicht fälschlich zugeordnet.
-- Bietet für unterstützte Gerätefamilien (`i-soft safe`, `i-soft SAFE+`, `i-soft K SAFE+`, `i-soft plus`) eine 1-Klick-Anlage mit vorausgefüllter `SerialNumber` und `DeviceType`.
-- Nicht unterstützte Gerätefamilien (z. B. `i-soft PRO`, `ZEWA`, `i-dos`, `SOFTwell`, `Bioquell`) werden sichtbar als **Nicht unterstützt (geplant)** ohne Erstellen-Schaltfläche angezeigt.
+## English
 
-### 2. Voraussetzungen
+Configurator module (`type: 4`, prefix `JCC`) for listing and creating `JuControlDevice` instances on a connected `JuControlCloudGateway`.
 
-- IP-Symcon ab Version 8.2
-- Eine eingerichtete Instanz `JuControlCloudGateway`
-
-### 3. Einrichten in IP-Symcon
-
-1. Instanz `JuControlConfigurator` anlegen und als übergeordnete Instanz das `JuControlCloudGateway` wählen.
-2. Über **Geräte neu laden** kann bei Bedarf ein frischer Abruf vom Gateway ausgelöst werden.
-3. Gewünschtes Gerät in der Liste auswählen und auf **Erstellen** klicken.
+### Features
+- Fetches the device list from the connected gateway via DataFlow (including a **“Reload devices”** button)
+- Displays **Name**, **Serial Number**, **Device Type**, **Family**, **Status**, and **Transport**
+- Matches existing `JuControlDevice` instances on the same parent by serial number (no duplicates)
+- Provides 1-click creation for supported softeners (`i-soft safe`, `i-soft SAFE+`, `i-soft K SAFE+`, `i-soft plus`)
+- Displays unsupported families (`i-soft PRO`, `SOFTwell`, `ZEWA i-SAFE`, `i-dos`) transparently as *“Not supported (planned)”*

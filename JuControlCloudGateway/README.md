@@ -1,19 +1,59 @@
 # JuControlCloudGateway
 
-Zentrales I/O-Gateway (`type: 1`, `IPSModuleStrict`) für die JUDO JuControl Cloud (`www.myjudo.eu:443/interface/` sowie optional `www.my-judo.com:8124/` für `i-soft plus`).
+## Deutsch
 
-## Funktionen
+Zentrales I/O-Gateway-Modul (`type: 1`, Prefix `JCG`) für die Kommunikation mit der JUDO JuControl Cloud (`myjudo.eu` und optional `my-judo.com:8124` für `i-soft plus`).
 
-- Zentrales Polling aller Geräte eines JUDO-Accounts mit einem gemeinsamen `get device data`-Aufruf und Verteilung per DataFlow an verbundene `JuControlDevice`-Instanzen.
-- Nicht-blockierender Start (wartet auf `KR_READY`), exponentielles Backoff bei Fehlern (bis max. 300 s), Per-Seriennummer-Cooldown nach Schreibbefehlen sowie nicht-blockierende Ausführung mehrstufiger Webapp-Sequenzen (Urlaubsstart K5, Szenen-Wiederholung K8).
-- Separates Statistik-Intervall für `get_chart_data` (Tages-/Vortagesverbrauch) und täglichen `check-update`-Abruf.
-- Concurrency-Schutz per `IPS_SemaphoreEnter` um alle `my-judo.com:8124`-Sequenzen.
-- Ausklappbares Diagnose-Panel inkl. anonymisiertem Diagnose-Report.
+### Funktionsumfang
+- Einmalige Hinterlegung der Cloud-Zugangsdaten für alle JUDO-Geräte im Account
+- Automatische Token-Rotation und einmaliger Re-Auth-Retry bei abgelaufener Sitzung
+- Lazy-Login für `my-judo.com:8124` (ein Ausfall von Port 8124 beeinträchtigt `i-soft SAFE+`-Geräte nicht)
+- Semaphore-gesicherte Sequenzierung für das OptiSoft-Relay (`i-soft plus`)
+- Zentrales Polling mit exponentiellem Backoff, Per-Seriennummer-Cooldown nach Schreibbefehlen und nicht-blockierenden Follow-Up-Timern
+- Separater Statistik-Timer (`get_chart_data`) und täglicher Firmware-Update-Check (`check-update`, nur lesend)
+- Anonymisierter Diagnose-Report im ausklappbaren Diagnose-Panel (ohne Passwörter/Tokens)
 
-## PHP-Befehlsreferenz
+### Eigenschaften
+| Eigenschaft | Typ | Standard | Beschreibung |
+|---|---|---|---|
+| `Username` | String | `""` | Benutzername (`myjudo.eu`) |
+| `Password` | String | `""` | Passwort (`myjudo.eu`) |
+| `RefreshInterval` | Integer | `60` | Abrufintervall in Sekunden (`0` = manuell, sonst mind. `15`) |
+| `StatsIntervalMinutes` | Integer | `60` | Statistik-Intervall in Minuten (`0` = deaktiviert) |
+| `EnableOptiSoftRelay` | Boolean | `true` | OptiSoft-Relay (`my-judo.com:8124`) aktivieren |
 
-- `JCG_TestConnection(int $InstanzID): bool` – Prüft Login und Erreichbarkeit der JUDO Cloud.
-- `JCG_Poll(int $InstanzID): bool` – Ruft alle Gerätezustände manuell ab und verteilt sie an verbundene Kind-Instanzen.
-- `JCG_PollStats(int $InstanzID): bool` – Ruft Verbrauchsstatistiken (`get_chart_data`) und Firmware-Update-Status (`check-update`) ab.
-- `JCG_GetDiagnosticReport(int $InstanzID): string` – Gibt einen anonymisierten JSON-Diagnosereport zurück (ohne Passwörter, Tokens oder Klartext-Seriennummern).
-- `JCG_GetEventList(int $InstanzID, int $Offset = 0): string` – Gibt die Ereignis-/Meldungsliste als JSON zurück.
+### PHP-Befehlsreferenz
+- `JCG_TestConnection(int $InstanceID): bool` — Prüft die Cloud-Verbindung.
+- `JCG_Poll(int $InstanceID): bool` — Löst sofort einen Datenabruf für alle Geräte aus.
+- `JCG_PollStats(int $InstanceID): bool` — Aktualisiert Verbrauchsstatistiken (`get_chart_data`) und Update-Status.
+- `JCG_GetDiagnosticReport(int $InstanceID): string` — Liefert einen anonymisierten JSON-Diagnosebericht.
+
+---
+
+## English
+
+Central I/O gateway module (`type: 1`, prefix `JCG`) for communicating with the JUDO JuControl Cloud (`myjudo.eu` and optional `my-judo.com:8124` for `i-soft plus`).
+
+### Features
+- Single credential store shared by all JUDO devices in the account
+- Automatic token rotation and single re-auth retry on expired sessions
+- Lazy login for `my-judo.com:8124` (port 8124 outages do not affect `i-soft SAFE+` devices)
+- Semaphore-protected sequencing for the OptiSoft relay (`i-soft plus`)
+- Central polling with exponential backoff, per-serial command cooldown, and non-blocking follow-up timers
+- Separate statistics timer (`get_chart_data`) and daily read-only firmware update check (`check-update`)
+- Anonymized diagnostic report in the Diagnostics expansion panel (no passwords/tokens)
+
+### Properties
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `Username` | String | `""` | `myjudo.eu` username |
+| `Password` | String | `""` | `myjudo.eu` password |
+| `RefreshInterval` | Integer | `60` | Polling interval in seconds (`0` = manual, otherwise min. `15`) |
+| `StatsIntervalMinutes` | Integer | `60` | Statistics interval in minutes (`0` = disabled) |
+| `EnableOptiSoftRelay` | Boolean | `true` | Enable OptiSoft relay (`my-judo.com:8124`) |
+
+### PHP Function Reference
+- `JCG_TestConnection(int $InstanceID): bool` — Tests the cloud connection.
+- `JCG_Poll(int $InstanceID): bool` — Triggers an immediate poll for all devices.
+- `JCG_PollStats(int $InstanceID): bool` — Refreshes consumption statistics (`get_chart_data`) and update status.
+- `JCG_GetDiagnosticReport(int $InstanceID): string` — Returns an anonymized JSON diagnostic report.
