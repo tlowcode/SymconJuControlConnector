@@ -312,6 +312,43 @@ final class CloudGatewayTest extends TestCase
         $this->assertStringContainsString('serialHash', $report);
     }
 
+    public function testDetectedDevicesListMapsCloudKnmOptiSoftAndLocalRestTransports(): void
+    {
+        $safeFixture = $this->loadJsonFixture('isoft_safe_plus_get_device_data.json');
+        $safeFixture['data'][] = [
+            'serialnumber' => '00000001',
+            'status' => 'offline',
+            'data' => [['dt' => 'i-soft plus']],
+        ];
+
+        $http = new FakeHttpClient();
+        $http->enqueueJson(['status' => 'ok', 'token' => 'knm-tok']);
+        $http->enqueueJson($safeFixture);
+
+        $gateway = $this->createGateway(100, $http, new FakeClock(1766060400), 'alice', 'secret');
+        SymconRuntime::setProperty(100, 'EnableOptiSoftRelay', false);
+        $gateway->ApplyChanges();
+        $this->assertTrue($gateway->Poll());
+
+        $form = json_decode($gateway->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $detectedRows = null;
+        foreach ($form['actions'] as $action) {
+            if (($action['type'] ?? '') !== 'ExpansionPanel') {
+                continue;
+            }
+            foreach ($action['items'] as $item) {
+                if (($item['name'] ?? '') === 'DetectedDevicesList') {
+                    $detectedRows = $item['values'];
+                }
+            }
+        }
+
+        $this->assertIsArray($detectedRows);
+        $this->assertCount(2, $detectedRows);
+        $this->assertSame('Cloud', $detectedRows[0]['transport']);
+        $this->assertSame('Cloud', $detectedRows[1]['transport']);
+    }
+
     public function testOptiSoftSetSceneHardnessAndOfflineSyncRespectRelayFlag(): void
     {
         $http = new FakeHttpClient();

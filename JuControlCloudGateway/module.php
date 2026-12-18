@@ -1093,8 +1093,11 @@ class JuControlCloudGateway extends IPSModuleStrict
         $rows = [];
         foreach ($this->getLastKnownDevicesArray() as $device) {
             $transportLabel = match ((string) ($device['transport'] ?? '')) {
-                'cloud_myjudo_eu', 'cloud_myjudo_com' => $this->Translate('Cloud'),
-                'local_rest' => $this->Translate('Local (REST)'),
+                TransportType::CloudKnm->value,
+                TransportType::CloudOptisoft->value,
+                'cloud_myjudo_eu',
+                'cloud_myjudo_com' => $this->Translate('Cloud'),
+                TransportType::LocalRest->value => $this->Translate('Local (REST)'),
                 default => $this->Translate('Unknown'),
             };
 
