@@ -12,6 +12,7 @@ use JuControl\Tests\Unit\Client\Cloud\FakeClock;
 use JuControl\Tests\Unit\Client\Cloud\FakeHttpClient;
 use JuControlConfigurator;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 
 final class CloudDiscoveryTest extends TestCase
 {
@@ -100,7 +101,8 @@ final class CloudDiscoveryTest extends TestCase
 
         $discovery->RequestAction('Discover', true);
 
-        $form = json_decode($discovery->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+        $formJson = $discovery->GetConfigurationForm();
+        $form = json_decode($formJson, true, 512, JSON_THROW_ON_ERROR);
         $banner = $this->findAction($form, 'StatusBanner');
         $values = $this->findAction($form, 'CloudAccountsConfigurator')['values'];
 
@@ -110,6 +112,34 @@ final class CloudDiscoveryTest extends TestCase
         $this->assertSame('i-soft safe (12345678), i-soft PRO (87654321)', $values[0]['Devices']);
         $this->assertSame('Ready to create', $values[0]['Status']);
         $this->assertSame(0, $values[0]['instanceID']);
+
+        // Verify raw JSON serializes every create[].configuration as a JSON object ({}), never an array ([])
+        $formObject = json_decode($formJson, false, 512, JSON_THROW_ON_ERROR);
+        $configuratorAction = null;
+        foreach ($formObject->actions as $action) {
+            if (($action->name ?? '') === 'CloudAccountsConfigurator') {
+                $configuratorAction = $action;
+                break;
+            }
+        }
+        $this->assertInstanceOf(stdClass::class, $configuratorAction);
+        $this->assertIsArray($configuratorAction->values[0]->create);
+        foreach ($configuratorAction->values[0]->create as $createStep) {
+            $this->assertInstanceOf(stdClass::class, $createStep);
+            $this->assertInstanceOf(stdClass::class, $createStep->configuration);
+        }
+
+        // Also verify UpdateFormField payload serializes create[].configuration as JSON object ({})
+        $updates = SymconRuntime::$formFieldUpdates[self::DISCOVERY_ID] ?? [];
+        $valuesUpdate = array_values(array_filter(
+            $updates,
+            static fn (array $update): bool => $update['field'] === 'CloudAccountsConfigurator' && $update['parameter'] === 'values',
+        ));
+        $this->assertCount(1, $valuesUpdate);
+        $updatedValuesObject = json_decode((string) $valuesUpdate[0]['value'], false, 512, JSON_THROW_ON_ERROR);
+        foreach ($updatedValuesObject[0]->create as $createStep) {
+            $this->assertInstanceOf(stdClass::class, $createStep->configuration);
+        }
 
         $this->assertSame([
             [

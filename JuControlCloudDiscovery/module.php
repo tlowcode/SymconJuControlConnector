@@ -230,7 +230,7 @@ class JuControlCloudDiscovery extends IPSModuleStrict
         return [
             [
                 'moduleID' => DataFlow::MODULE_CONFIGURATOR,
-                'configuration' => [],
+                'configuration' => new stdClass(),
             ],
             [
                 'moduleID' => DataFlow::MODULE_CLOUD_GATEWAY,
