@@ -95,6 +95,88 @@ final class ISoftSafeCodecTest extends TestCase
         $this->assertSame([], $state->get('activeWarnings'));
     }
 
+    public function testDecodeRealHardwareDiagnosticFixture(): void
+    {
+        $raw = file_get_contents(dirname(__DIR__, 2) . '/fixtures/real-isoft-safe-0x33-diagnostic.json');
+        $this->assertNotFalse($raw);
+
+        /** @var array<string, mixed> $fixture */
+        $fixture = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        $deviceObject = $fixture['data'][0];
+
+        $codec = new ISoftSafeCodec();
+        $now = 1766060400; // 2025-12-18 12:20:00 UTC
+        $state = $codec->decode($deviceObject, null, $now);
+
+        $this->assertSame(TransportType::CloudKnm, $state->transport);
+        $this->assertTrue($state->online);
+        $this->assertSame('0x33', $state->deviceType);
+        $this->assertSame('i-soft safe', $state->get('deviceType'));
+
+        // Identification, versions, counters
+        $this->assertSame('2.09', $state->get('swVersion'));
+        $this->assertSame('5.10', $state->get('hwVersion'));
+        $this->assertSame('208223', $state->get('deviceID'));
+        $this->assertSame('2196:4:56', $state->get('operatingTime'));
+        $this->assertSame(52708, $state->get('operatingHours'));
+        $this->assertSame(1607872570, $state->get('initDate'));
+        $this->assertSame(1607872570, $state->get('InstallationDate'));
+
+        $this->assertSame(0, $state->get('nextService'));
+        $this->assertSame(2, $state->get('totalService'));
+        $this->assertSame(3, $state->get('requestedServices'));
+
+        $this->assertSame(884594, $state->get('totalWater'));
+        $this->assertSame(473619, $state->get('softWaterTotal'));
+        $this->assertSame(0, $state->get('deviceLanguage'));
+        $this->assertSame(0, $state->get('hardnessUnit'));
+
+        // Register 93: UPS / Emergency supply
+        $this->assertSame(0x0B, $state->get('upsStatus'));
+        $this->assertTrue($state->get('upsModulePresent'));
+        $this->assertTrue($state->get('ups24vOk'));
+        $this->assertFalse($state->get('upsOnBattery'));
+        $this->assertTrue($state->get('upsRelayActive'));
+        $this->assertSame(25, $state->get('batteryState'));
+        $this->assertSame(14.9, $state->get('batteryVoltage'));
+        $this->assertTrue($state->get('hasEmergencySupply'));
+        $this->assertTrue($state->hasCapability(DeviceCapability::EmergencySupply));
+
+        // Register 94: Salt (12750 g -> 13 kg, ceil to 15 kg -> 30% on 50 kg tank, 85 days)
+        $this->assertSame(12750, $state->get('saltGrams'));
+        $this->assertSame(13, $state->get('saltLevel'));
+        $this->assertSame(30, $state->get('rangeSaltPercent'));
+        $this->assertSame(85, $state->get('rangeSaltDays'));
+
+        // Register 790: Hardness, flow, model-2019 bit (byte 1 = 0x03 -> bit 1 = 1, bit 6 = 0)
+        $this->assertFalse($state->get('isModel2019'));
+        $this->assertSame(6, $state->get('targetHardness'));
+        $this->assertSame(13, $state->get('rawHardness'));
+        $this->assertSame(9.0, $state->get('inputHardness'));
+        $this->assertSame(0, $state->get('currentFlow'));
+
+        // Register 791: Regeneration
+        $this->assertFalse($state->get('Regeneration'));
+        $this->assertSame(1200, $state->get('totalRegeneration'));
+
+        // Register 792: Waterstop, holiday, sleep, limits, micro-leakage (byte 18 = 0x40 -> bit 6 auto)
+        $this->assertFalse($state->get('waterStop'));
+        $this->assertFalse($state->get('holiday'));
+        $this->assertFalse($state->get('holidayActive'));
+        $this->assertSame(HolidayMode::None->value, $state->get('wsHolidayMode'));
+        $this->assertFalse($state->get('sleepMode'));
+        $this->assertSame(0, $state->get('sleepRemainingHours'));
+        $this->assertSame(3, $state->get('wsSleepModeDuration'));
+        $this->assertSame(4000, $state->get('wsMaxWaterFlow'));
+        $this->assertSame(800, $state->get('wsMaxQuantity'));
+        $this->assertSame(60, $state->get('wsMaxPeriodOfUse'));
+        $this->assertTrue($state->get('microLeakAuto'));
+        $this->assertFalse($state->get('microLeakAction'));
+        $this->assertFalse($state->get('leakageProtectionDisabled'));
+        $this->assertFalse($state->get('microLeakTestActive'));
+        $this->assertFalse($state->get('microLeakDetected'));
+    }
+
     public function testK4HolidayConfiguredDoesNotSetHolidayActiveWhenBit0IsZero(): void
     {
         $raw = file_get_contents(dirname(__DIR__, 2) . '/fixtures/isoft_safe_plus_get_device_data.json');
