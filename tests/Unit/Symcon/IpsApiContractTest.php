@@ -124,6 +124,8 @@ final class IpsApiContractTest extends TestCase
         'IPS_GetName',
         'IPS_GetObjectIDByIdent',
         'IPS_GetProperty',
+        'IPS_GetSystemLanguage',
+        'IPS_LogMessage',
         'IPS_HasChildren',
         'IPS_SemaphoreEnter',
         'IPS_SemaphoreLeave',

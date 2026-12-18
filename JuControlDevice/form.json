@@ -35,6 +35,16 @@
             "type": "CheckBox",
             "name": "ShowDiagnosticVariables",
             "caption": "Show diagnostic variables"
+        },
+        {
+            "type": "Select",
+            "name": "VariableNameLanguage",
+            "caption": "Variable name language",
+            "options": [
+                { "caption": "Automatic (Symcon system language)", "value": "auto" },
+                { "caption": "German", "value": "de" },
+                { "caption": "English", "value": "en" }
+            ]
         }
     ],
     "actions": [
