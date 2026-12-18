@@ -201,6 +201,22 @@ if (!function_exists('IPS_VariableExists')) {
     }
 }
 
+if (!function_exists('IPS_HasChildren')) {
+    function IPS_HasChildren(int $ObjectID): bool
+    {
+        return (SymconRuntime::$objectChildren[$ObjectID] ?? []) !== [];
+    }
+}
+
+if (!function_exists('IPS_SetHidden')) {
+    function IPS_SetHidden(int $ObjectID, bool $Hidden): bool
+    {
+        SymconRuntime::$hiddenObjects[$ObjectID] = $Hidden;
+
+        return true;
+    }
+}
+
 if (!class_exists('IPSModuleStrict')) {
     class IPSModuleStrict
     {
@@ -365,6 +381,12 @@ if (!class_exists('IPSModuleStrict')) {
             bool $Keep,
         ): void {
             if (!$Keep) {
+                $existingId = SymconRuntime::$variables[$this->InstanceID][$Ident]['id'] ?? null;
+                if ($existingId !== null && IPS_HasChildren($existingId)) {
+                    trigger_error('Cannot delete variable if it has child objects', E_USER_WARNING);
+
+                    return;
+                }
                 unset(SymconRuntime::$variables[$this->InstanceID][$Ident]);
 
                 return;

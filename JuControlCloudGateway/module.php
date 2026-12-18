@@ -44,7 +44,7 @@ class JuControlCloudGateway extends IPSModuleStrict
     private ?HttpClientInterface $injectedHttpClient = null;
     private ?ClockInterface $injectedClock = null;
 
-    public function setTestDependencies(HttpClientInterface $httpClient, ?ClockInterface $clock = null): void
+    protected function setTestDependencies(HttpClientInterface $httpClient, ?ClockInterface $clock = null): void
     {
         $this->injectedHttpClient = $httpClient;
         $this->injectedClock = $clock;
