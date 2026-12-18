@@ -1,24 +1,10 @@
 {
     "elements": [
         {
-            "name": "Username",
-            "type": "ValidationTextBox",
-            "caption": "Username"
-        },
-        {
-            "name": "Password",
-            "type": "PasswordTextBox",
-            "caption": "Password"
-        },
-        {
-            "name": "DeviceType",
-            "type": "Select",
-            "caption": "Device Type",
-            "options": [
-                { "caption": "Please select device type", "value": "" },
-                { "caption": "i-soft SAFE+", "value": "0x33" },
-                { "caption": "i-soft plus", "value": "i-soft plus" }
-            ]
+            "name": "MigrationBanner",
+            "type": "Label",
+            "caption": "",
+            "color": "0xFF8C00"
         },
         {
             "name": "SerialNumber",
@@ -26,30 +12,104 @@
             "caption": "Serial Number"
         },
         {
-            "name": "RefreshRate",
-            "type": "NumberSpinner",
-            "minimum": 0,
-            "caption": "Refresh Rate in Seconds"
+            "name": "DeviceType",
+            "type": "Select",
+            "caption": "Device Type",
+            "options": [
+                { "caption": "Please select device type", "value": "" },
+                { "caption": "i-soft safe (0x33)", "value": "0x33" },
+                { "caption": "i-soft safe (0x56)", "value": "0x56" },
+                { "caption": "i-soft SAFE+ (0x57)", "value": "0x57" },
+                { "caption": "i-soft K SAFE+ (0x42)", "value": "0x42" },
+                { "caption": "i-soft K SAFE+ (0x51)", "value": "0x51" },
+                { "caption": "i-soft K SAFE+ (0x67)", "value": "0x67" },
+                { "caption": "i-soft plus", "value": "i-soft plus" }
+            ]
+        },
+        {
+            "type": "CheckBox",
+            "name": "ShowWaterSceneConfig",
+            "caption": "Show water scene variables"
+        },
+        {
+            "type": "CheckBox",
+            "name": "ShowDiagnosticVariables",
+            "caption": "Show diagnostic variables"
+        },
+        {
+            "type": "Select",
+            "name": "VariableNameLanguage",
+            "caption": "Variable name language",
+            "options": [
+                { "caption": "Automatic (Symcon system language)", "value": "auto" },
+                { "caption": "German", "value": "de" },
+                { "caption": "English", "value": "en" }
+            ]
         }
     ],
     "actions": [
         {
             "type": "Button",
             "caption": "Test Connection",
-            "onClick": "$module = new IPSModule($id); $ret = JCD_TestConnection($id); if (!$ret) {echo $module->Translate('Error!');} else {echo $module->Translate('Success!');}"
+            "onClick": "IPS_RequestAction($id, 'TestConnection', true);"
         },
         {
             "type": "Button",
             "caption": "Update values",
-            "onClick": "$module = new IPSModule($id); $ret = JCD_RefreshData($id); if (!$ret) {echo $module->Translate('Error!');} else {echo $module->Translate('Success!');}"
+            "onClick": "IPS_RequestAction($id, 'RefreshData', true);"
+        },
+        {
+            "type": "Button",
+            "caption": "Adopt serial number from legacy data",
+            "onClick": "IPS_RequestAction($id, 'AdoptSerialNumber', true);"
+        },
+        {
+            "type": "CheckBox",
+            "name": "OverwriteCustomVariableNames",
+            "caption": "Also overwrite custom variable names",
+            "value": false
+        },
+        {
+            "type": "Button",
+            "caption": "Reset variable names",
+            "onClick": "IPS_RequestAction($id, 'ResetVariableNames', $OverwriteCustomVariableNames);"
+        },
+        {
+            "type": "Label",
+            "name": "ActionResultLabel",
+            "caption": ""
         }
     ],
-    "status":
-    [
-        { "code": 201, "icon": "error", "caption": "Authentication failed!" },
-        { "code": 202, "icon": "error", "caption": "Wrong device type found!" },
-        { "code": 203, "icon": "error", "caption": "Device is not online!" },
-        { "code": 204, "icon": "error", "caption": "Device not found!" },
-        { "code": 205, "icon": "inactive", "caption": "Information incomplete" }
+    "status": [
+        {
+            "code": 202,
+            "icon": "error",
+            "caption": "Wrong device type found!"
+        },
+        {
+            "code": 203,
+            "icon": "error",
+            "caption": "Device is not online!"
+        },
+        {
+            "code": 204,
+            "icon": "error",
+            "caption": "Device not found!"
+        },
+        {
+            "code": 205,
+            "icon": "inactive",
+            "caption": "Information incomplete"
+        },
+        {
+            "code": 206,
+            "icon": "inactive",
+            "caption": "No gateway connected!"
+        },
+        {
+            "code": 207,
+            "icon": "error",
+            "caption": "Cloud gateway unavailable!"
+        }
     ]
 }

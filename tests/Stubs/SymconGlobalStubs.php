@@ -208,6 +208,22 @@ if (!function_exists('IPS_HasChildren')) {
     }
 }
 
+if (!function_exists('IPS_GetSystemLanguage')) {
+    function IPS_GetSystemLanguage(): string
+    {
+        return SymconRuntime::$systemLanguage;
+    }
+}
+
+if (!function_exists('IPS_LogMessage')) {
+    function IPS_LogMessage(string $Sender, string $Message): bool
+    {
+        SymconRuntime::$logMessages[] = ['sender' => $Sender, 'message' => $Message];
+
+        return true;
+    }
+}
+
 if (!function_exists('IPS_SetHidden')) {
     function IPS_SetHidden(int $ObjectID, bool $Hidden): bool
     {
@@ -483,7 +499,13 @@ if (!class_exists('IPSModuleStrict')) {
 
         protected function GetIDForIdent(string $Ident): int|false
         {
-            return SymconRuntime::$variables[$this->InstanceID][$Ident]['id'] ?? false;
+            if (isset(SymconRuntime::$variables[$this->InstanceID][$Ident]['id'])) {
+                return SymconRuntime::$variables[$this->InstanceID][$Ident]['id'];
+            }
+
+            trigger_error(sprintf('Object with ident %s could not be found', $Ident), E_USER_WARNING);
+
+            return false;
         }
 
         protected function GetValue(string $Ident): mixed
