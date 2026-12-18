@@ -6,9 +6,9 @@ namespace JuControl\Tests\Integration;
 
 use JuControl\Protocol\DataFlow;
 use JuControl\Tests\Stubs\SymconRuntime;
+use JuControl\Tests\Stubs\TestableCloudGateway;
 use JuControl\Tests\Unit\Client\Cloud\FakeClock;
 use JuControl\Tests\Unit\Client\Cloud\FakeHttpClient;
-use JuControlCloudGateway;
 use JuControlConfigurator;
 use JuControlDevice;
 use PHPUnit\Framework\TestCase;
@@ -53,10 +53,10 @@ final class EndToEndCloudFlowTest extends TestCase
         $http->enqueueJson(['status' => 'ok', 'token' => 'knm-tok']);
         $http->enqueueJson(['status' => 'ok']);
 
-        $gateway = new JuControlCloudGateway(self::GATEWAY_ID);
+        $gateway = new TestableCloudGateway(self::GATEWAY_ID);
         SymconRuntime::registerInstance(self::GATEWAY_ID, $gateway, DataFlow::MODULE_CLOUD_GATEWAY);
         $gateway->Create();
-        $gateway->setTestDependencies($http, new FakeClock(1766060400));
+        $gateway->injectTestDependencies($http, new FakeClock(1766060400));
         SymconRuntime::setProperty(self::GATEWAY_ID, 'Username', 'alice');
         SymconRuntime::setProperty(self::GATEWAY_ID, 'Password', 'secret');
         SymconRuntime::setProperty(self::GATEWAY_ID, 'RefreshInterval', 60);
