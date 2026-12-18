@@ -310,11 +310,6 @@ if (!class_exists('IPSModuleStrict')) {
             ];
         }
 
-        protected function UnregisterTimer(string $Ident): void
-        {
-            unset(SymconRuntime::$timers[$this->InstanceID][$Ident]);
-        }
-
         protected function SetTimerInterval(string $Ident, int $Milliseconds): void
         {
             SymconRuntime::$timers[$this->InstanceID][$Ident]['interval'] = $Milliseconds;
