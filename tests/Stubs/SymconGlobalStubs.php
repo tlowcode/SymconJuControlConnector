@@ -217,6 +217,38 @@ if (!function_exists('IPS_SetHidden')) {
     }
 }
 
+if (!function_exists('IPS_GetName')) {
+    function IPS_GetName(int $ObjectID): string
+    {
+        foreach (SymconRuntime::$variables as $vars) {
+            foreach ($vars as $var) {
+                if ($var['id'] === $ObjectID) {
+                    return (string) $var['name'];
+                }
+            }
+        }
+
+        return '';
+    }
+}
+
+if (!function_exists('IPS_SetName')) {
+    function IPS_SetName(int $ObjectID, string $Name): bool
+    {
+        foreach (SymconRuntime::$variables as $instanceId => $vars) {
+            foreach ($vars as $ident => $var) {
+                if ($var['id'] === $ObjectID) {
+                    SymconRuntime::$variables[$instanceId][$ident]['name'] = $Name;
+
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+}
+
 if (!class_exists('IPSModuleStrict')) {
     class IPSModuleStrict
     {
@@ -298,12 +330,27 @@ if (!class_exists('IPSModuleStrict')) {
             SymconRuntime::$attributes[$this->InstanceID][$Name] ??= $DefaultValue;
         }
 
+        protected function RegisterAttributeInteger(string $Name, int $DefaultValue): void
+        {
+            SymconRuntime::$attributes[$this->InstanceID][$Name] ??= $DefaultValue;
+        }
+
         protected function ReadAttributeString(string $Name): string
         {
             return (string) (SymconRuntime::$attributes[$this->InstanceID][$Name] ?? '');
         }
 
+        protected function ReadAttributeInteger(string $Name): int
+        {
+            return (int) (SymconRuntime::$attributes[$this->InstanceID][$Name] ?? 0);
+        }
+
         protected function WriteAttributeString(string $Name, string $Value): void
+        {
+            SymconRuntime::$attributes[$this->InstanceID][$Name] = $Value;
+        }
+
+        protected function WriteAttributeInteger(string $Name, int $Value): void
         {
             SymconRuntime::$attributes[$this->InstanceID][$Name] = $Value;
         }
@@ -393,7 +440,6 @@ if (!class_exists('IPSModuleStrict')) {
             }
 
             if (isset(SymconRuntime::$variables[$this->InstanceID][$Ident])) {
-                SymconRuntime::$variables[$this->InstanceID][$Ident]['name'] = $Name;
                 SymconRuntime::$variables[$this->InstanceID][$Ident]['presentation'] = $Presentation;
                 SymconRuntime::$variables[$this->InstanceID][$Ident]['position'] = $Position;
 
