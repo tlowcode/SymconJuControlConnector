@@ -1,0 +1,39 @@
+{
+    "status": "ok",
+    "data": [
+        {
+            "serialnumber": "00000000",
+            "status": "online",
+            "installation_date": "2022-01-15",
+            "waterscene": "normal",
+            "disable_time": "",
+            "hardness_washing": "4",
+            "hardness_shower": "6",
+            "hardness_watering": "18",
+            "hardness_heater": "0",
+            "waterscene_normal": "6",
+            "waterscene_time": "2",
+            "waterscene_time_garden": "3",
+            "waterscene_time_heater": "1",
+            "waterscene_time_washing": "2",
+            "data": [
+                {
+                    "dt": "0x33",
+                    "sv": "3.15",
+                    "data": {
+                        "1": { "data": "000f02" },
+                        "2": { "data": "0104" },
+                        "3": { "data": "78563412" },
+                        "7": { "data": "f00002000000" },
+                        "8": { "data": "40420f00" },
+                        "93": { "data": "00000064001e0a0200" },
+                        "94": { "data": "a086b400" },
+                        "790": { "data": "0:0002000000000000060000000000000078000000000000000000120000000000" },
+                        "791": { "data": "0:0000000000000000000000000000000000000000000000000000000000002a01" },
+                        "792": { "data": "0:000000000000000000000000b80be80378000205000000000000000000000000" }
+                    }
+                }
+            ]
+        }
+    ]
+}

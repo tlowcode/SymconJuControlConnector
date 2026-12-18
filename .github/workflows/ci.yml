@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint-and-test:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5']
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, json, mbstring, xml
+          tools: composer:v2
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress
+
+      - name: PHP Lint
+        run: |
+          find JuControlDevice libs tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Validate JSON files
+        run: |
+          php -r '
+            $files = [
+              "library.json",
+              "JuControlDevice/module.json",
+              "JuControlDevice/form.json",
+              "JuControlDevice/locale.json",
+              ...glob("tests/fixtures/*.json"),
+            ];
+            foreach ($files as $file) {
+              $content = file_get_contents($file);
+              if ($content === false) {
+                fwrite(STDERR, "Failed to read $file\n");
+                exit(1);
+              }
+              json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+              echo "OK: $file\n";
+            }
+          '
+
+      - name: Run PHPUnit
+        run: composer test
+
+  code-style:
+    name: Code Style (PHP-CS-Fixer)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress
+
+      - name: Check Code Style
+        run: composer cs:check
