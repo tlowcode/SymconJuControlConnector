@@ -209,6 +209,133 @@ final class CloudRobustnessTest extends TestCase
         $this->assertStringContainsString('&index=77&data=62&', $this->lastUrl());
     }
 
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function missingRegisters(): array
+    {
+        return [
+            'Register fehlt' => ['missing', false],
+            'Register ist null' => ['null', false],
+            'Registerliste ist leer' => ['empty list', false],
+            'Register fehlt, vorher Abruf in der Sperrzeit' => ['missing', true],
+            'Register ist null, vorher Abruf in der Sperrzeit' => ['null', true],
+            'Registerliste ist leer, vorher Abruf in der Sperrzeit' => ['empty list', true],
+        ];
+    }
+
+    /**
+     * Angenommener Ablauf: Mitgeschnitten sind bisher nur leere und gekürzte Datenfelder, keine fehlenden Register.
+     */
+    #[DataProvider('missingRegisters')]
+    public function testMissingRegisterDoesNotRevertTheResultOfACommand(string $kind, bool $pollDuringCooldown): void
+    {
+        $data = $this->cloudData();
+        $this->poll($data);
+        $this->command('waterStop', true);
+        $this->assertTrue($this->variable('waterStop')['value']);
+
+        $this->clock->sleepMs(10000);
+        if ($pollDuringCooldown) {
+            $this->poll($data);
+        }
+
+        $this->clock->sleepMs(50000);
+        $incomplete = $data;
+        match ($kind) {
+            'missing' => $incomplete['data'][0]['data'][0]['data'] = array_diff_key($data['data'][0]['data'][0]['data'], ['792' => true]),
+            'null' => $incomplete['data'][0]['data'][0]['data']['792'] = null,
+            'empty list' => $incomplete['data'][0]['data'][0]['data'] = [],
+        };
+        $this->poll($incomplete);
+
+        $this->assertTrue($this->variable('waterStop')['value']);
+    }
+
+    /**
+     * Angenommener Ablauf: Die Mikroleckage wird in der JUDO-App eingeschaltet, kurz darauf folgen zwei Kommandos aus Symcon.
+     */
+    public function testChangeMadeElsewhereSurvivesCommandsDuringTheCooldown(): void
+    {
+        $this->poll($this->withRegister792Byte18($this->cloudData(), '00'));
+        $this->command('Hardness_Normal', 9);
+
+        $this->clock->sleepMs(10000);
+        $this->poll($this->withRegister792Byte18($this->cloudData(), '60'));
+        $this->command('wsHolidayMode', 1);
+
+        $this->assertStringContainsString('&index=77&data=62&', $this->lastUrl());
+    }
+
+    public function testRegisterReceivedFirstDuringTheCooldownIsUsed(): void
+    {
+        $empty = $this->cloudData();
+        $empty['data'][0]['data'][0]['data']['792']['data'] = '';
+        $this->poll($empty);
+        $this->command('Hardness_Normal', 9);
+
+        $this->clock->sleepMs(10000);
+        $this->poll($this->withRegister792Byte18($this->cloudData(), '60'));
+        $this->command('wsHolidayMode', 1);
+
+        $this->assertStringContainsString('&index=77&data=62&', $this->lastUrl());
+    }
+
+    /**
+     * Ein weiteres Kommando verlängert die Sperrzeit, aber nicht die Gültigkeit des selbst geschriebenen Bytes.
+     */
+    public function testWrittenByteIsReplacedByTheCloudAfterItsOwnCooldown(): void
+    {
+        $this->poll($this->withRegister792Byte18($this->cloudData(), '00'));
+        $this->command('wsHolidayMode', 1);
+        $this->clock->sleepMs(15000);
+        $this->command('Hardness_Normal', 9);
+
+        $this->clock->sleepMs(10000);
+        $this->poll($this->withRegister792Byte18($this->cloudData(), '62'));
+        $this->command('wsHolidayMode', 0);
+
+        $this->assertStringContainsString('&index=77&data=60&', $this->lastUrl());
+    }
+
+    /**
+     * Neu angelegte Variablen bekommen ihren Wert vom Gateway, auch wenn der letzte Abruf unvollständig war.
+     */
+    #[DataProvider('incompletePolls')]
+    public function testVariablesCreatedAfterAnIncompletePollGetTheLastKnownValue(bool $registersMissing): void
+    {
+        $data = $this->cloudData();
+        $data['data'][0]['data'][0]['data']['9'] = ['data' => '40420f00', 'st' => 'OK'];
+        $this->poll($data);
+        $this->assertSame(1000000, $this->variable('softWaterTotal')['value']);
+
+        $incomplete = $data;
+        if ($registersMissing) {
+            $incomplete['data'][0]['data'][0]['data'] = [];
+        } else {
+            $incomplete['data'][0]['data'][0]['data']['9']['data'] = '';
+        }
+        $this->poll($incomplete);
+
+        foreach ([false, true] as $visible) {
+            SymconRuntime::setProperty(self::DEVICE_ID, 'ShowDiagnosticVariables', $visible);
+            $this->device->ApplyChanges();
+        }
+
+        $this->assertSame(1000000, $this->variable('softWaterTotal')['value']);
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function incompletePolls(): array
+    {
+        return [
+            'Datenfeld leer' => [false],
+            'Registerliste leer' => [true],
+        ];
+    }
+
     public function testEmptyRegistersKeepAllValues(): void
     {
         $complete = $this->cloudData();

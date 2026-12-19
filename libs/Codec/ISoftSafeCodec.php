@@ -43,7 +43,9 @@ final class ISoftSafeCodec
 
     /**
      * Decodes a single device entry from myjudo.eu `get device data`.
-     * Supports partial register updates by merging with $previousRegisters.
+     * Registers without usable content keep their previous content in DeviceState::$rawRegisters, so that a
+     * read-modify-write on register 792 never starts from a lost value. Their values are not reported:
+     * the previous content may be older than the last command.
      *
      * @param array<string, mixed> $deviceObject
      * @param array<string, mixed>|null $previousRegisters
@@ -67,7 +69,12 @@ final class ISoftSafeCodec
         $typeDef = DeviceTypeRegistry::resolve($deviceType);
 
         $incomingRegisters = is_array($dataContainer['data'] ?? null) ? $dataContainer['data'] : [];
-        $registers = $this->mergeRegisters($previousRegisters ?? [], $incomingRegisters);
+        $usableRegisters = array_filter(
+            $incomingRegisters,
+            static fn (mixed $entry, int|string $key): bool => $entry !== null && self::isUsableRegister($key, $entry),
+            ARRAY_FILTER_USE_BOTH,
+        );
+        $registers = array_replace($previousRegisters ?? [], $usableRegisters);
 
         $values = [
             'deviceState' => $statusStr,
@@ -77,16 +84,9 @@ final class ISoftSafeCodec
         ];
 
         $registerValues = $this->decodeRegisters($registers, $timestamp, $typeDef->saltTankCapacityKg);
-
-        // The kept content of an unusable register may be older than the last command: do not report its values
-        $unusable = array_filter(
-            $incomingRegisters,
-            static fn (mixed $entry, int|string $key): bool => $entry !== null && !self::isUsableRegister($key, $entry),
-            ARRAY_FILTER_USE_BOTH,
-        );
-        $values += array_diff_key(
+        $values += array_intersect_key(
             $registerValues,
-            $this->decodeRegisters(array_intersect_key($registers, $unusable), $timestamp, $typeDef->saltTankCapacityKg),
+            $this->decodeRegisters($usableRegisters, $timestamp, $typeDef->saltTankCapacityKg),
         );
 
         $this->decodeMetadata($registers, $deviceObject, $values);
@@ -230,27 +230,6 @@ final class ISoftSafeCodec
         }
 
         return [(string) $startValue, ''];
-    }
-
-    /**
-     * Registers with unusable data keep their previous content, so that a read-modify-write
-     * on register 792 never starts from a lost value.
-     *
-     * @param array<string, mixed> $previous
-     * @param array<string, mixed> $incoming
-     * @return array<string, mixed>
-     */
-    private function mergeRegisters(array $previous, array $incoming): array
-    {
-        $merged = $previous;
-        foreach ($incoming as $key => $entry) {
-            if ($entry === null || !self::isUsableRegister($key, $entry)) {
-                continue;
-            }
-            $merged[(string) $key] = $entry;
-        }
-
-        return $merged;
     }
 
     private static function isUsableRegister(int|string $key, mixed $entry): bool

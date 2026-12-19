@@ -12,6 +12,7 @@ use JuControl\Client\Cloud\MyJudoComClient;
 use JuControl\Client\Cloud\MyJudoEuClient;
 use JuControl\Client\Cloud\SystemClock;
 use JuControl\Client\Cloud\TokenStore;
+use JuControl\Codec\BinaryHelper;
 use JuControl\Codec\ISoftSafeCodec;
 use JuControl\Domain\CommandResult;
 use JuControl\Domain\DeviceInfo;
@@ -71,6 +72,7 @@ class JuControlCloudGateway extends IPSModuleStrict
         $this->SetBuffer('RawDeviceData', '{}');
         $this->SetBuffer('DeviceAddresses', '{}');
         $this->SetBuffer('CommandCooldowns', '{}');
+        $this->SetBuffer('WrittenLeakageBytes', '{}');
         $this->SetBuffer('PendingFollowUps', '[]');
         $this->SetBuffer('DeviceStats', '{}');
         $this->SetBuffer('FailureCount', '0');
@@ -196,6 +198,7 @@ class JuControlCloudGateway extends IPSModuleStrict
         $rawCache = $this->decodeJsonBuffer('RawDeviceData');
         $daCache = $this->decodeJsonBuffer('DeviceAddresses');
         $cooldowns = $this->decodeJsonBuffer('CommandCooldowns');
+        $writtenLeakageBytes = $this->decodeJsonBuffer('WrittenLeakageBytes');
         $deviceStates = $this->decodeJsonBuffer('DeviceStates');
         $deviceStats = $this->decodeJsonBuffer('DeviceStats');
 
@@ -237,17 +240,15 @@ class JuControlCloudGateway extends IPSModuleStrict
             if (DeviceTypeRegistry::isISoftSafeCompatible($dt)) {
                 $previousRegs = is_array($rawCache[$sn] ?? null) ? $rawCache[$sn] : null;
                 $state = $safeCodec->decode($deviceObject, $previousRegs, $now);
-                $inCooldown = $this->isInCooldown($cooldowns, $sn, $now);
+                $rawCache[$sn] = $this->keepWrittenLeakageByte($state->rawRegisters, $writtenLeakageBytes[$sn] ?? null, $now);
 
-                // Right after a command the cloud still reports the old registers
-                if (!$inCooldown || $previousRegs === null) {
-                    $rawCache[$sn] = $state->rawRegisters;
-                }
-
-                if (!$inCooldown) {
+                if (!$this->isInCooldown($cooldowns, $sn, $now)) {
                     $payload = $this->mergeStatsIntoStatePayload($state->toArray(), $deviceStats[$sn] ?? null);
-                    $deviceStates[$sn] = $payload;
                     $this->sendStateUpdateToChildren($payload);
+
+                    // Registers without usable content are missing in this state: keep their last known values
+                    $payload['State'] += is_array($deviceStates[$sn]['State'] ?? null) ? $deviceStates[$sn]['State'] : [];
+                    $deviceStates[$sn] = $payload;
                 } else {
                     $this->SendDebug('Poll', sprintf('Skipping StateUpdate for SN %s during cooldown.', $sn), 0);
                 }
@@ -790,6 +791,13 @@ class JuControlCloudGateway extends IPSModuleStrict
                 $rawCache = $this->decodeJsonBuffer('RawDeviceData');
                 $rawCache[$sn]['792'] = $register792;
                 $this->SetBuffer('RawDeviceData', json_encode($rawCache, JSON_THROW_ON_ERROR));
+
+                $written = $this->decodeJsonBuffer('WrittenLeakageBytes');
+                $written[$sn] = [
+                    'byte' => BinaryHelper::hexToBytes($register792['data'])[18],
+                    'until' => $this->getClock()->now() + self::COMMAND_COOLDOWN_SECONDS,
+                ];
+                $this->SetBuffer('WrittenLeakageBytes', json_encode($written, JSON_THROW_ON_ERROR));
             }
 
             return $result;
@@ -1075,6 +1083,23 @@ class JuControlCloudGateway extends IPSModuleStrict
         $until = isset($cooldowns[$sn]) && is_numeric($cooldowns[$sn]) ? (int) $cooldowns[$sn] : 0;
 
         return $until > $now;
+    }
+
+    /**
+     * Right after a write to 792/18 the cloud still reports the old byte. The next read-modify-write has to
+     * start from the written one; everything else in the registers is taken from the cloud.
+     *
+     * @param array<string, mixed> $registers
+     * @return array<string, mixed>
+     */
+    private function keepWrittenLeakageByte(array $registers, mixed $written, int $now): array
+    {
+        $register792 = $registers['792']['data'] ?? null;
+        if (is_array($written) && (int) ($written['until'] ?? 0) > $now && is_string($register792)) {
+            $registers['792']['data'] = BinaryHelper::replaceByte($register792, 18, (int) ($written['byte'] ?? 0));
+        }
+
+        return $registers;
     }
 
     private function setCooldown(string $sn, int $seconds): void
