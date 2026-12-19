@@ -173,6 +173,29 @@ final class CloudRobustnessTest extends TestCase
         $this->assertSame(1000016, $this->variable('totalWater')['value']);
     }
 
+    /**
+     * Ohne leeres disable_time beendet die Anlage die Szene zwar, die Cloud meldet sie aber bis zum Ablauf weiter.
+     */
+    public function testEndingASceneClearsItsTimerInTheCloud(): void
+    {
+        $this->poll($this->cloudData());
+
+        $this->command('activeScene', 0);
+        $this->http->enqueueJson(['status' => 'ok']);
+        $this->clock->sleepMs(6000);
+        $this->gateway->ProcessFollowUps();
+
+        $writes = array_slice($this->http->requests, -2);
+        $this->assertCount(2, $writes);
+        foreach ($writes as $request) {
+            parse_str((string) parse_url($request->url, PHP_URL_QUERY), $query);
+            $this->assertSame('201', $query['index'] ?? null);
+            $this->assertSame('normal', $query['action'] ?? null);
+            $this->assertSame('', $query['sleeptime'] ?? null);
+            $this->assertSame('', $query['disable_time'] ?? null);
+        }
+    }
+
     public function testFailedCommandIsLoggedWithItsCause(): void
     {
         $this->poll($this->cloudData());

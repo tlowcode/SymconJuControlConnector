@@ -170,6 +170,7 @@ final class JuControlCloudFacadeTest extends TestCase
         $this->assertTrue($r2->ok);
         $this->assertStringContainsString('index=201&data=c', $euHttp->requests[1]->url);
         $this->assertStringContainsString('index=201&data=c', $euHttp->requests[2]->url);
+        $this->assertStringEndsWith('&action=normal&sleeptime=&disable_time=', $euHttp->requests[2]->url);
         $this->assertSame([5000], $clock->sleepsMs);
 
         // K5: set_holiday_active(true, Mode2) => index=77&data=5, sleep 3500 ms, index=77&data=

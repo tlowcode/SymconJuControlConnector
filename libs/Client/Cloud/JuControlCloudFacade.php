@@ -468,7 +468,8 @@ final class JuControlCloudFacade
                     ? ISoftSafeCodec::encodeHardnessHex($hardness)
                     : (string) $hardness;
 
-                $extra = ['action' => $scene->apiSlug()];
+                // Ending a scene requires both fields empty, otherwise the cloud keeps reporting it until it expires
+                $extra = ['action' => $scene->apiSlug(), 'sleeptime' => '', 'disable_time' => ''];
                 if ($scene !== WaterScene::Normal) {
                     $extra['sleeptime'] = (string) $durationHours;
                     $extra['disable_time'] = (string) ($this->clock->now() + ($durationHours * 3600));

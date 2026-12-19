@@ -30,6 +30,7 @@ All notable changes to `SymconJuControlConnector` are documented in this file.
 - Commands and the salt tank limit use the device type reported by the cloud instead of the configured one. A K SAFE+ (`0x67`) set up as `0x33` was read correctly, but ignored every command.
 - Registers with empty, truncated or non-hex data (`st=OK` without content, typically around 03:00) keep their last usable content. Setting the holiday mode or the micro-leak options afterwards no longer resets the other bits of `792/18`; without any usable register 792 the command is rejected.
 - Invalid data in a single register no longer aborts the poll for all devices.
+- Ending a water scene clears its timer in the cloud. The device already returned to the normal hardness, but the cloud kept reporting the scene until it expired.
 - Variables hidden by the user stay hidden when the instance is saved or updated; only variables hidden by the module itself become visible again.
 - Failed or rejected commands are written to the message log together with their cause.
 - A single failed poll no longer changes the status of gateway and devices. From the third failure in a row (or a rejected login) the outage is logged once, the recovery once.
