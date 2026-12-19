@@ -17,11 +17,10 @@ Gerätemodul (`type: 3`, Prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12DA
 
 Meldet die Cloud für die Seriennummer eine andere Gerätekennung derselben Familie, gilt diese für Kommandos und für die Obergrenze von `setSaltStock` (25 kg bei der `i-soft K SAFE+`, sonst 50 kg).
 
-### Variablennamen-Migration & Reset
-- Beim ersten `ApplyChanges()` nach einem Update von v1.x (oder einer früheren `testing-v2`-Version) werden Variablen mit bekannten Standardnamen automatisch auf die Standardnamen in der gewählten Sprache umbenannt. Eigene Nutzernamen bleiben erhalten.
-- **Sprache der Variablennamen:** `auto` richtet sich nach der Betriebssystemsprache des Symcon-Servers (`IPS_GetSystemLanguage()`), nicht nach der Sprache der Konsole. Läuft der Server mit englischem Betriebssystem (z. B. Docker oder Linux mit `en_US`), entstehen englische Namen. Mit **Deutsch** oder **Englisch** wird die Sprache fest gewählt. Ändert sich die Sprache, werden Standardnamen beim Speichern umbenannt.
-- Jeder Lauf wird im Meldungsfenster unter `JuControlDevice` protokolliert (Systemsprache, gewählte Sprache, Anzahl umbenannter und übersprungener Variablen mit Grund).
-- Über den Button **„Variablennamen neu setzen“** im Formular lässt sich dies jederzeit wiederholen (Checkbox **„Auch eigene Variablennamen überschreiben“** standardmäßig aus).
+### Variablennamen neu setzen
+- Das Modul benennt bestehende Variablen nicht von sich aus um, auch nicht nach einem Update von v1.x. Der Button **„Variablennamen neu setzen“** im Formular setzt bekannte Standardnamen auf die Standardnamen in der gewählten Sprache. Eigene Namen bleiben erhalten, außer die Checkbox **„Auch eigene Variablennamen überschreiben“** ist gesetzt.
+- **Sprache der Variablennamen:** `auto` richtet sich nach der Betriebssystemsprache des Symcon-Servers (`IPS_GetSystemLanguage()`), nicht nach der Sprache der Konsole. Läuft der Server mit englischem Betriebssystem (z. B. Docker oder Linux mit `en_US`), entstehen englische Namen. Mit **Deutsch** oder **Englisch** wird die Sprache fest gewählt. Für bestehende Variablen gilt eine geänderte Sprache erst nach einem Klick auf den Button.
+- Systemsprache, gewählte Sprache sowie umbenannte und übersprungene Variablen mit Grund stehen im Debug-Fenster der Instanz.
 - Variablen mit Kindobjekten (Ereignisse, Skripte, Links) werden beim Ausblenden einer Gruppe nie gelöscht, sondern sicher versteckt (`IPS_SetHidden`) und ihre Aktion deaktiviert. Wird die Gruppe wieder eingeschaltet, erscheinen sie wieder; vom Anwender ausgeblendete Variablen bleiben ausgeblendet.
 
 ### Wichtiger Hinweis zu „Wasserstop öffnen“ / „Sleep aus“ (`index=73`)
@@ -61,11 +60,10 @@ Device module (`type: 3`, prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12D
 
 If the cloud reports a different device type of the same family for the serial number, that type is used for commands and for the maximum of `setSaltStock` (25 kg for the `i-soft K SAFE+`, 50 kg otherwise).
 
-### Variable Name Migration & Reset
-- On the first `ApplyChanges()` after upgrading, variables with known default names are automatically renamed to the standard names in the selected language while preserving custom user-defined names.
-- **Variable name language:** `auto` follows the operating system language of the Symcon server (`IPS_GetSystemLanguage()`), not the console language. On servers with an English OS (e.g. Docker or Linux with `en_US`) names are English. Choose **German** or **English** to fix the language. When the language changes, default names are renamed on save.
-- Every run is logged in the message log under `JuControlDevice` (system language, selected language, renamed and skipped variables with reason).
-- The **“Reset variable names”** button allows re-running this at any time (with an optional **“Also overwrite custom variable names”** checkbox, off by default).
+### Reset Variable Names
+- The module never renames existing variables on its own, not even after upgrading from v1.x. The **“Reset variable names”** button sets known default names to the standard names in the selected language. Custom names are kept unless **“Also overwrite custom variable names”** is checked.
+- **Variable name language:** `auto` follows the operating system language of the Symcon server (`IPS_GetSystemLanguage()`), not the console language. On servers with an English OS (e.g. Docker or Linux with `en_US`) names are English. Choose **German** or **English** to fix the language. For existing variables a changed language takes effect only after pressing the button.
+- System language, selected language and the renamed and skipped variables with reason are shown in the debug window of the instance.
 - Variables with child objects (events, scripts, links) are never deleted when hiding a group; they are safely hidden (`IPS_SetHidden`) and their action is disabled. They reappear when the group is shown again; variables hidden by the user stay hidden.
 
 ### Side Effect of Opening Water Stop / Stopping Sleep (`index=73`)

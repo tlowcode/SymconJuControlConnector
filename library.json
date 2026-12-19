@@ -4,7 +4,7 @@
     "author": "tlowcode/bumaas",
     "url": "https://github.com/tlowcode/SymconJuControlConnector",
     "compatibility": {
-        "version": "8.2"
+        "version": "9.0"
     },
     "version": "2.0",
     "build": 10,

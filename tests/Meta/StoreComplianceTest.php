@@ -23,6 +23,7 @@ final class StoreComplianceTest extends TestCase
         'curl_close(' => 'curl_close() is deprecated in PHP 8.5',
         'IPS_CreateCategory(' => 'Modules must not create categories in user object tree',
         'IPS_CreateLink(' => 'Modules must not create links in user object tree',
+        'IPS_LogMessage(' => 'Use $this->LogMessage() so that messages are linked to the instance',
     ];
 
     public function testEveryModuleHasDocumentationAndLocalization(): void
@@ -68,6 +69,21 @@ final class StoreComplianceTest extends TestCase
                 }
             }
         }
+    }
+
+    public function testFormColorsAreIntegers(): void
+    {
+        $colors = 0;
+        foreach (self::MODULES as $module) {
+            $form = json_decode((string) file_get_contents($this->repoRoot() . '/' . $module . '/form.json'), true, 512, JSON_THROW_ON_ERROR);
+            array_walk_recursive($form, function (mixed $value, int|string $key) use ($module, &$colors): void {
+                if ($key === 'color') {
+                    $colors++;
+                    $this->assertIsInt($value, $module . '/form.json');
+                }
+            });
+        }
+        $this->assertGreaterThan(0, $colors);
     }
 
     private function repoRoot(): string

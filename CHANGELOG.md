@@ -5,17 +5,17 @@ All notable changes to `SymconJuControlConnector` are documented in this file.
 ## [2.0.0] - 2026-12-18
 
 ### Architecture & Compatibility
-- Raised minimum IP-Symcon version to **8.2** (`IPSModuleStrict`, Variable Presentations, `GetCompatibleParents()`, PHP `8.3`–`8.5`).
+- Raised minimum Symcon version to **9.0** (`IPSModuleStrict`, Variable Presentations, `GetCompatibleParents()`, PHP `8.3`–`8.5`).
 - Introduced transport-agnostic Gateway/Device/Configurator/Discovery architecture with a zero-dependency PSR-4 autoloader (`libs/autoload.php`).
 - Cloud-only v2.0 release; local JUDO REST API (`JuControlLocalGateway`, `i-soft PRO` local) is planned for **v2.1+** pending verified hardware captures.
 
 ### Added
 - **JuControlCloudDiscovery** (`type: 5`, prefix `JCDD`): Cloud login discovery with 1-click creation of `JuControlCloudGateway` + `JuControlConfigurator` and matching of existing instances.
 - **JuControlCloudGateway** (`type: 1`, prefix `JCG`): Central cloud credentials, token rotation, 1x re-auth retry, lazy login for `my-judo.com:8124`, semaphore-protected OptiSoft relay access, per-serial command cooldown, non-blocking follow-up timers, hourly statistics timer (`get_chart_data`), daily update check (`check-update`), and anonymized diagnostic report.
-- **JuControlConfigurator** (`type: 4`, prefix `JCC`): Lists all devices from the connected gateway with device type, family, status, and transport, matching existing instances per parent.
+- **JuControlConfigurator** (`type: 4`, prefix `JCC`): Lists all devices from the connected gateway with device type, family, status, and transport, matching existing instances per parent. Instances on the same gateway that the cloud does not report are listed as well.
 - **JuControlDevice** (`type: 3`, prefix `JCD`, in-place migration on existing GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`):
   - IP-Symcon 8.x Variable Presentations replacing legacy global `JCD.*` profiles while preserving all 42 v1.3 variable idents, types, object IDs, and archive histories.
-  - Automatic one-time variable name migration on `ApplyChanges()` plus manual **„Variablennamen neu setzen“** button (protecting custom user names by default).
+  - **„Variablennamen neu setzen“** button renames variables with known default names (protecting custom user names by default). The module never renames existing variables on its own.
   - Safe handling of variables with child objects (hide + disable action instead of deleting).
   - New optional groups and actions: leakage reason & active warnings, daily/yesterday consumption (`waterToday`/`waterYesterday`), salt stock write (`setSaltStock`), UPS/battery details & battery test, micro-leak test & configuration, diagnostics (`softWaterTotal`, `operatingHours`, `dataStale`, `firmwareUpdateAvailable`, `leakageProtectionDisabled`).
   - Expanded Safe-family support (`0x33`, `0x56`, `0x57`, `0x42`, `0x51`, `0x67`, 25 kg salt tank for K SAFE+).
@@ -23,7 +23,7 @@ All notable changes to `SymconJuControlConnector` are documented in this file.
 ### Fixed
 - Corrected raw water hardness scaling (`int(raw / 2) + 2`, K3).
 - Corrected holiday active flag (`792/0` bit 0) vs. configured holiday mode (`792/18`, K4) and 2-step holiday start sequence (K5).
-- Variable names stayed English with a German console: `Translate()` follows the server OS language (`IPS_GetSystemLanguage()`), not the console language. New property `VariableNameLanguage` (`auto`/`de`/`en`); the name migration reruns (`VariableNameMigrationVersion` 3) and whenever the effective language changes, custom user names stay untouched. Name migration and the reset button log their diagnosis to the message log (`JuControlDevice`).
+- Variable names stayed English with a German console: `Translate()` follows the server OS language (`IPS_GetSystemLanguage()`), not the console language. New property `VariableNameLanguage` (`auto`/`de`/`en`). The reset button writes its diagnosis to the debug output.
 - Corrected hex encoding for normal hardness (`index=60`/`201`, K1/K2) and sleep duration (`index=171`, K7).
 - Corrected 16-bit LE bitshift bug in `i-soft plus` decoding and MSB-only valve decoding (K9).
 - Completed `i-soft plus` (OptiSoft) cloud parity: wired `set_scene_hardness` (`set waterscene <slug>`), `get_optisoft_waterscene` polling overlay, `contract / service date` fallback when `service date === '0'`, and offline device resync (`show` → `sync_judo_device`) when `EnableOptiSoftRelay` is active.

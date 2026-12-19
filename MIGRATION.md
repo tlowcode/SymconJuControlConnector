@@ -1,11 +1,11 @@
 # Migrationsanleitung: v1.3 auf v2.0
 
-Version `2.0` stellt `SymconJuControlConnector` auf die moderne IP-Symcon-8.2-Architektur (`IPSModuleStrict`, Variable Presentations, Gateway/Device/Configurator/Discovery) um. Die bestehende Modul-GUID von `JuControlDevice` (`{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`) bleibt erhalten (**In-Place-Migration**), sodass **alle bestehenden Variablen-IDs und Archiv-Historien** bewahrt werden.
+Version `2.0` stellt `SymconJuControlConnector` auf die moderne Symcon-Architektur (`IPSModuleStrict`, Variable Presentations, Gateway/Device/Configurator/Discovery) um. Die bestehende Modul-GUID von `JuControlDevice` (`{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`) bleibt erhalten (**In-Place-Migration**), sodass **alle bestehenden Variablen-IDs und Archiv-Historien** bewahrt werden.
 
 ---
 
 ## 1. Voraussetzungen
-- **IP-Symcon >= 8.2** (PHP 8.3–8.5)
+- **Symcon >= 9.0** (PHP 8.3–8.5)
 - Vollständiges **Backup** Ihrer IP-Symcon-Installation vor dem Update
 
 ---
@@ -31,14 +31,11 @@ Version `2.0` stellt `SymconJuControlConnector` auf die moderne IP-Symcon-8.2-Ar
 
 ---
 
-## 3. Variablennamen-Migration & Button „Variablennamen neu setzen“
+## 3. Button „Variablennamen neu setzen“
 
-IP-Symcon benennt bereits existierende Variablen bei einem Modul-Update nicht automatisch um. Deshalb führt `JuControlDevice` beim ersten `ApplyChanges()` nach dem Update eine **automatische, einmalige Namens-Migration** durch:
-- Variablen, deren aktueller Name einem bekannten Standardnamen entspricht (englischer Basisname, v1.3-Name oder früherer `testing-v2`-Name), werden automatisch auf den aktuellen lokalisierten deutschen Standardnamen umbenannt.
-- **Vom Nutzer selbst vergebene Namen bleiben unverändert.**
-
-Zusätzlich steht im Konfigurationsformular von `JuControlDevice` jederzeit der Button **„Variablennamen neu setzen“** zur Verfügung:
-- Standardmäßig bleiben eigene Variablennamen geschützt.
+Bestehende Variablen behalten beim Update ihren Namen, neue Variablen erhalten die Standardnamen von v2.0. Wer auch die alten Standardnamen umstellen möchte, klickt im Konfigurationsformular von `JuControlDevice` auf **„Variablennamen neu setzen“**:
+- Umbenannt werden Variablen mit einem bekannten Standardnamen (englischer Basisname, v1.3-Name oder früherer `testing-v2`-Name).
+- Eigene Variablennamen bleiben dabei geschützt.
 - Nur wenn die Checkbox **„Auch eigene Variablennamen überschreiben“** (Standard: aus) explizit aktiviert wird, werden auch individuell umbenannte Variablen auf die Standardnamen zurückgesetzt.
 
 > **Hinweis zu Variablen mit Kindobjekten:** Werden optionale Variablengruppen (z. B. Diagnose oder Wasserszenen) deaktiviert, löscht v2.0 keine Variablen, an denen Ereignisse, Skripte oder Links hängen. Stattdessen werden diese Variablen sicher ausgeblendet (`IPS_SetHidden`) und ihre Aktion deaktiviert.

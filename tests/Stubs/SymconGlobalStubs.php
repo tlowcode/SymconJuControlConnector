@@ -255,6 +255,10 @@ if (!function_exists('IPS_SetHidden')) {
 if (!function_exists('IPS_GetName')) {
     function IPS_GetName(int $ObjectID): string
     {
+        if (isset(SymconRuntime::$instanceNames[$ObjectID])) {
+            return SymconRuntime::$instanceNames[$ObjectID];
+        }
+
         foreach (SymconRuntime::$variables as $vars) {
             foreach ($vars as $var) {
                 if ($var['id'] === $ObjectID) {
@@ -562,6 +566,7 @@ if (!class_exists('IPSModuleStrict')) {
 
         protected function SendDebug(string $Message, string $Data, int $Format): void
         {
+            SymconRuntime::$debugLog[] = ['id' => $this->InstanceID, 'message' => $Message, 'data' => $Data];
         }
     }
 }

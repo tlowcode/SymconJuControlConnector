@@ -28,7 +28,7 @@ final class LibraryMetadataTest extends TestCase
         $this->assertSame('JuControlConnector', $library['name'] ?? null);
         $this->assertNotSame('', trim((string) ($library['author'] ?? '')));
         $this->assertStringStartsWith('https://github.com/', (string) ($library['url'] ?? ''));
-        $this->assertSame('8.2', $library['compatibility']['version'] ?? null);
+        $this->assertSame('9.0', $library['compatibility']['version'] ?? null);
         $this->assertSame('2.0', $library['version'] ?? null);
         $this->assertIsInt($library['build'] ?? null);
         $this->assertGreaterThanOrEqual(10, $library['build']);
