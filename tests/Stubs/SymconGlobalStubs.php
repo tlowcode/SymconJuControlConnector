@@ -22,6 +22,15 @@ if (!defined('IM_CONNECT')) {
 if (!defined('IM_DISCONNECT')) {
     define('IM_DISCONNECT', 10508);
 }
+if (!defined('KL_NOTIFY')) {
+    define('KL_NOTIFY', 10203);
+}
+if (!defined('KL_WARNING')) {
+    define('KL_WARNING', 10204);
+}
+if (!defined('KL_ERROR')) {
+    define('KL_ERROR', 10205);
+}
 if (!defined('IS_ACTIVE')) {
     define('IS_ACTIVE', 102);
 }
@@ -224,6 +233,16 @@ if (!function_exists('IPS_LogMessage')) {
     }
 }
 
+if (!function_exists('IPS_GetObject')) {
+    /**
+     * @return array{ObjectID: int, ObjectIsHidden: bool}
+     */
+    function IPS_GetObject(int $ObjectID): array
+    {
+        return ['ObjectID' => $ObjectID, 'ObjectIsHidden' => SymconRuntime::$hiddenObjects[$ObjectID] ?? false];
+    }
+}
+
 if (!function_exists('IPS_SetHidden')) {
     function IPS_SetHidden(int $ObjectID, bool $Hidden): bool
     {
@@ -236,6 +255,10 @@ if (!function_exists('IPS_SetHidden')) {
 if (!function_exists('IPS_GetName')) {
     function IPS_GetName(int $ObjectID): string
     {
+        if (isset(SymconRuntime::$instanceNames[$ObjectID])) {
+            return SymconRuntime::$instanceNames[$ObjectID];
+        }
+
         foreach (SymconRuntime::$variables as $vars) {
             foreach ($vars as $var) {
                 if ($var['id'] === $ObjectID) {
@@ -374,6 +397,13 @@ if (!class_exists('IPSModuleStrict')) {
         protected function SetBuffer(string $Name, string $Data): void
         {
             SymconRuntime::$buffers[$this->InstanceID][$Name] = $Data;
+        }
+
+        protected function LogMessage(string $Message, int $Type): bool
+        {
+            SymconRuntime::$moduleLog[] = ['id' => $this->InstanceID, 'message' => $Message, 'type' => $Type];
+
+            return true;
         }
 
         protected function GetBuffer(string $Name): string
@@ -536,6 +566,7 @@ if (!class_exists('IPSModuleStrict')) {
 
         protected function SendDebug(string $Message, string $Data, int $Format): void
         {
+            SymconRuntime::$debugLog[] = ['id' => $this->InstanceID, 'message' => $Message, 'data' => $Data];
         }
     }
 }

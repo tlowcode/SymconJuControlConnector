@@ -11,6 +11,7 @@
             "Show water scene variables": "Wasserszenen-Variablen anzeigen",
             "Show diagnostic variables": "Diagnose-Variablen anzeigen",
             "Variable name language": "Sprache der Variablennamen",
+            "Existing variables are only renamed with the button \"Reset variable names\".": "Bestehende Variablen werden nur über den Knopf „Variablennamen neu setzen“ umbenannt.",
             "Automatic (Symcon system language)": "Automatisch (Symcon-Systemsprache)",
             "German": "Deutsch",
             "English": "Englisch",

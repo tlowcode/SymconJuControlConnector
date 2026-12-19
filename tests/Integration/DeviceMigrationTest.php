@@ -103,6 +103,55 @@ final class DeviceMigrationTest extends TestCase
         $this->assertArrayHasKey('softWaterTotal', SymconRuntime::$variables[self::DEVICE_ID]);
     }
 
+    public function testVariablesHiddenByTheUserStayHidden(): void
+    {
+        $this->seedLegacyInstance();
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+        $deviceId = SymconRuntime::$variables[self::DEVICE_ID]['deviceID']['id'];
+        $hardnessId = SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['id'];
+        SymconRuntime::$hiddenObjects[$deviceId] = true;
+        SymconRuntime::$hiddenObjects[$hardnessId] = true;
+        SymconRuntime::$objectChildren[$hardnessId] = [70001];
+
+        $this->device()->ApplyChanges();
+        $this->assertTrue(SymconRuntime::$hiddenObjects[$deviceId]);
+        $this->assertTrue(SymconRuntime::$hiddenObjects[$hardnessId]);
+
+        // Auch nach dem Aus- und Einschalten der Gruppe bleibt die Wahl des Anwenders erhalten
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', false);
+        $this->device()->ApplyChanges();
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', true);
+        $this->device()->ApplyChanges();
+        $this->assertTrue(SymconRuntime::$hiddenObjects[$hardnessId]);
+        $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['action']);
+    }
+
+    /**
+     * Frühere 2.0-Stände blendeten Variablen abgeschalteter Gruppen aus, ohne es sich zu merken.
+     */
+    public function testVariablesHiddenByAnEarlierVersionBecomeVisibleAgain(): void
+    {
+        $this->seedLegacyInstance();
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+        $ids = [
+            SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['id'],
+            SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Shower']['id'],
+        ];
+        foreach ($ids as $id) {
+            SymconRuntime::$objectChildren[$id] = [70001];
+            SymconRuntime::$hiddenObjects[$id] = true;
+        }
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', false);
+        $this->device()->ApplyChanges();
+
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', true);
+        $this->device()->ApplyChanges();
+
+        foreach ($ids as $id) {
+            $this->assertFalse(SymconRuntime::$hiddenObjects[$id]);
+        }
+    }
+
     public function testHidingVariablesWithChildObjectsHidesInsteadOfDeletingWithoutWarning(): void
     {
         $this->seedLegacyInstance();
@@ -229,7 +278,7 @@ final class DeviceMigrationTest extends TestCase
         $this->assertSame(['auto' => true, 'closeOnLeak' => false], $commands[1]['Value']);
     }
 
-    public function testAutoMigrationRenamesKnownStandardNamesToGermanAndPreservesCustomNames(): void
+    public function testSavingNeverRenamesVariablesAndTheButtonPreservesCustomNames(): void
     {
         $de = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/JuControlDevice/locale.json'), true, 512, JSON_THROW_ON_ERROR)['translations']['de'];
         $device = new class (self::DEVICE_ID, $de) extends JuControlDevice {
@@ -261,21 +310,16 @@ final class DeviceMigrationTest extends TestCase
             'id' => 61003, 'name' => 'Meine Wunschhärte Keller', 'type' => 1, 'presentation' => [], 'position' => 2, 'value' => 6, 'action' => false,
         ];
 
+        // Der Name gehört dem Anwender: Speichern benennt nichts um, auch keine bekannten Standardnamen
         $device->ApplyChanges();
-
-        $this->assertSame('Wasserstop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
-        $this->assertSame('Wasserverbrauch heute', SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name']);
-        $this->assertSame('Meine Wunschhärte Keller', SymconRuntime::$variables[self::DEVICE_ID]['targetHardness']['name']);
-        $this->assertSame(3, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
-
-        // Zweites ApplyChanges führt die Auto-Migration nicht erneut aus
-        SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name'] = 'Water today';
-        $device->ApplyChanges();
+        $this->assertSame('Wasserstopp', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
         $this->assertSame('Water today', SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name']);
+        $this->assertSame('Meine Wunschhärte Keller', SymconRuntime::$variables[self::DEVICE_ID]['targetHardness']['name']);
 
         // Manueller Reset ohne Überschreiben eigener Namen
         $updated = $device->ResetVariableNames(false);
-        $this->assertSame(1, $updated);
+        $this->assertSame(2, $updated);
+        $this->assertSame('Wasserstop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
         $this->assertSame('Wasserverbrauch heute', SymconRuntime::$variables[self::DEVICE_ID]['waterToday']['name']);
         $this->assertSame('Meine Wunschhärte Keller', SymconRuntime::$variables[self::DEVICE_ID]['targetHardness']['name']);
 
@@ -308,17 +352,14 @@ final class DeviceMigrationTest extends TestCase
         $this->assertSame('Ziel-Wasserhärte', $variables['targetHardness']['name']);
         $this->assertSame('Rohwasserhärte', $variables['inputHardness']['name']);
         $this->assertSame('Salzvorrat', $variables['saltLevel']['name']);
-        $this->assertSame(3, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
     }
 
-    public function testMigrationVersionBumpRenamesEnglishDefaultNamesAndKeepsCustomNames(): void
+    public function testResetRenamesEnglishDefaultNamesAndKeepsCustomNames(): void
     {
         $de = $this->germanTranslations();
         $device = $this->createGermanDevice($de);
         SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
 
-        // Zustand nach dem früheren Migrationslauf (Version 1), der englische Standardnamen hinterlassen hat
-        SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion'] = 1;
         $this->seedVariable('waterStop', 61001, 'Water stop');
         $this->seedVariable('inputHardness', 61002, 'Input water hardness');
         $this->seedVariable('Hardness_Shower', 61003, "Water scene hardness 'Shower'");
@@ -326,6 +367,8 @@ final class DeviceMigrationTest extends TestCase
         $this->seedVariable('targetHardness', 61005, 'Meine Wunschhärte Keller');
 
         $device->ApplyChanges();
+        $this->assertSame('Water stop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
+        $this->assertSame(4, $device->ResetVariableNames(false));
 
         $variables = SymconRuntime::$variables[self::DEVICE_ID];
         $this->assertSame('Wasserstop', $variables['waterStop']['name']);
@@ -333,10 +376,9 @@ final class DeviceMigrationTest extends TestCase
         $this->assertSame("Wasserszenenhärte 'Duschen'", $variables['Hardness_Shower']['name']);
         $this->assertSame('Wasserverbrauch heute', $variables['waterToday']['name']);
         $this->assertSame('Meine Wunschhärte Keller', $variables['targetHardness']['name']);
-        $this->assertSame(3, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
     }
 
-    public function testMigrationRerunsWhenTheEffectiveLanguageChanges(): void
+    public function testLanguageChangeRenamesVariablesOnlyOnRequest(): void
     {
         $de = $this->germanTranslations();
         $device = $this->createGermanDevice($de);
@@ -347,14 +389,13 @@ final class DeviceMigrationTest extends TestCase
         $device->ApplyChanges();
 
         $this->assertSame('Water stop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
-        $this->assertSame('en', SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameLanguageApplied']);
 
         $device->translationActive = true;
         $device->ApplyChanges();
+        $this->assertSame('Water stop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
 
+        $device->RequestAction('ResetVariableNames', false);
         $this->assertSame('Wasserstop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
-        $this->assertSame('de', SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameLanguageApplied']);
-        $this->assertSame(3, SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion']);
     }
 
     public function testGermanSettingRenamesEnglishNamesEvenWhenServerOsLanguageIsEnglish(): void
@@ -363,11 +404,11 @@ final class DeviceMigrationTest extends TestCase
         SymconRuntime::$systemLanguage = 'en_US';
         $device = $this->createPlainDevice();
         SymconRuntime::setProperty(self::DEVICE_ID, 'VariableNameLanguage', 'de');
-        SymconRuntime::$attributes[self::DEVICE_ID]['VariableNameMigrationVersion'] = 2;
         $this->seedVariable('waterStop', 61001, 'Water stop');
         $this->seedVariable('targetHardness', 61002, 'Meine Wunschhärte Keller');
 
         $device->ApplyChanges();
+        $device->ResetVariableNames(false);
 
         $variables = SymconRuntime::$variables[self::DEVICE_ID];
         $this->assertSame('Wasserstop', $variables['waterStop']['name']);
@@ -393,7 +434,7 @@ final class DeviceMigrationTest extends TestCase
         $this->assertSame('Ziel-Wasserhärte', SymconRuntime::$variables[self::DEVICE_ID]['targetHardness']['name']);
     }
 
-    public function testAutomaticLanguageWithEnglishServerOsKeepsEnglishAndLogsTheReason(): void
+    public function testAutomaticLanguageWithEnglishServerOsKeepsEnglishAndExplainsItInTheDebugOutput(): void
     {
         SymconRuntime::$systemLanguage = 'en_US';
         $device = $this->createPlainDevice();
@@ -401,15 +442,13 @@ final class DeviceMigrationTest extends TestCase
         $device->ApplyChanges();
 
         $this->assertSame('Water stop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
-        $log = $this->logText();
-        $this->assertStringContainsString('Name migration: storedVersion=0 target=3 appliedLanguage=- effectiveLanguage=en', $log);
-        $this->assertStringContainsString('Effective language is English', $log);
-        foreach (SymconRuntime::$logMessages as $entry) {
-            $this->assertSame('JuControlDevice', $entry['sender']);
-        }
+        $this->assertSame(0, $device->ResetVariableNames(false));
+        $this->assertStringContainsString('Effective language is English', $this->logText());
+        $this->assertSame([], SymconRuntime::$logMessages, 'IPS_LogMessage() must not be used');
+        $this->assertSame([], SymconRuntime::$moduleLog);
     }
 
-    public function testResetButtonLogsDiagnosticsAndRenamesInTheConfiguredLanguage(): void
+    public function testResetButtonWritesDiagnosticsToDebugAndRenamesInTheConfiguredLanguage(): void
     {
         SymconRuntime::$systemLanguage = 'en_US';
         $device = $this->createPlainDevice();
@@ -417,7 +456,7 @@ final class DeviceMigrationTest extends TestCase
         $this->assertSame('Water stop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
 
         SymconRuntime::setProperty(self::DEVICE_ID, 'VariableNameLanguage', 'de');
-        SymconRuntime::$logMessages = [];
+        SymconRuntime::$debugLog = [];
         $device->RequestAction('ResetVariableNames', false);
 
         $this->assertSame('Wasserstop', SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['name']);
@@ -445,7 +484,7 @@ final class DeviceMigrationTest extends TestCase
 
     private function logText(): string
     {
-        return implode("\n", array_map(static fn (array $entry): string => $entry['message'], SymconRuntime::$logMessages));
+        return implode("\n", array_column(SymconRuntime::$debugLog, 'data'));
     }
 
     /**

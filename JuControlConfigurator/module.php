@@ -65,6 +65,9 @@ class JuControlConfigurator extends IPSModuleStrict
      */
     private function buildConfiguratorData(bool $forceRefresh): array
     {
+        $parentId = (int) (IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0);
+        $existing = $this->findExistingDevicesByParent($parentId);
+
         if (!$this->HasActiveParent()) {
             $gateways = IPS_GetInstanceListByModuleID(DataFlow::MODULE_CLOUD_GATEWAY);
             $banner = $gateways === []
@@ -73,7 +76,7 @@ class JuControlConfigurator extends IPSModuleStrict
 
             return [
                 'banner' => $banner,
-                'values' => [],
+                'values' => $this->buildInstanceRows($existing, [], false),
             ];
         }
 
@@ -87,8 +90,8 @@ class JuControlConfigurator extends IPSModuleStrict
             $banner = $error !== '' ? $error : $this->Translate('Could not load devices from gateway.');
         }
 
-        $parentId = (int) (IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0);
-        $existingBySerial = $this->findExistingDevicesByParent($parentId);
+        // Bei doppelt vergebener Seriennummer gehört die erste Instanz zum Gerät
+        $existingBySerial = array_flip(array_reverse(array_filter($existing), true));
 
         $values = [];
         foreach ($devices as $device) {
@@ -101,8 +104,53 @@ class JuControlConfigurator extends IPSModuleStrict
 
         return [
             'banner' => $banner,
-            'values' => $values,
+            'values' => [...$values, ...$this->buildInstanceRows($existing, $values, $ok)],
         ];
+    }
+
+    /**
+     * Instanzen am selben Gateway, denen kein gemeldetes Gerät entspricht. Ohne "create" zeigt die Konsole sie rot.
+     *
+     * @param array<int, string> $existing
+     * @param list<array<string, mixed>> $deviceRows
+     * @return list<array<string, mixed>>
+     */
+    private function buildInstanceRows(array $existing, array $deviceRows, bool $listIsComplete): array
+    {
+        $listedInstances = array_column($deviceRows, 'instanceID');
+        $listedSerials = array_column($deviceRows, 'SerialNumber');
+
+        $rows = [];
+        foreach ($existing as $instanceId => $serial) {
+            if (in_array($instanceId, $listedInstances, true)) {
+                continue;
+            }
+
+            $typeCode = trim((string) IPS_GetProperty($instanceId, 'DeviceType'));
+            $rows[] = [
+                'Name' => IPS_GetName($instanceId),
+                'SerialNumber' => $serial,
+                'DeviceType' => $this->formatDeviceType($typeCode),
+                'Family' => $this->formatFamily(DeviceTypeRegistry::resolve($typeCode)->family),
+                'Status' => $this->Translate(match (true) {
+                    $serial === '' => 'Serial number is missing',
+                    in_array($serial, $listedSerials, true) => 'Duplicate serial number',
+                    $listIsComplete => 'Not reported by the cloud',
+                    default => 'Unknown',
+                }),
+                'Transport' => $this->Translate('Cloud'),
+                'instanceID' => $instanceId,
+            ];
+        }
+
+        return $rows;
+    }
+
+    private function formatDeviceType(string $typeCode): string
+    {
+        $name = DeviceTypeRegistry::resolve($typeCode)->name;
+
+        return ($typeCode !== '' && strtolower($name) !== strtolower($typeCode)) ? sprintf('%s (%s)', $name, $typeCode) : $name;
     }
 
     /**
@@ -122,9 +170,7 @@ class JuControlConfigurator extends IPSModuleStrict
             $name = $definition->name;
         }
 
-        $deviceTypeLabel = ($typeCode !== '' && strtolower($definition->name) !== strtolower($typeCode))
-            ? sprintf('%s (%s)', $definition->name, $typeCode)
-            : $definition->name;
+        $deviceTypeLabel = $this->formatDeviceType($typeCode);
 
         $familyLabel = $this->formatFamily($definition->family);
 
@@ -208,7 +254,7 @@ class JuControlConfigurator extends IPSModuleStrict
     }
 
     /**
-     * @return array<string, int>
+     * @return array<int, string> Instanz-ID => Seriennummer
      */
     private function findExistingDevicesByParent(int $parentId): array
     {
@@ -223,10 +269,7 @@ class JuControlConfigurator extends IPSModuleStrict
                 continue;
             }
 
-            $serial = trim((string) IPS_GetProperty($instanceId, 'SerialNumber'));
-            if ($serial !== '') {
-                $matched[$serial] = $instanceId;
-            }
+            $matched[$instanceId] = trim((string) IPS_GetProperty($instanceId, 'SerialNumber'));
         }
 
         return $matched;

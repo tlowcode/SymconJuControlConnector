@@ -12,6 +12,7 @@ use JuControl\Client\Cloud\MyJudoComClient;
 use JuControl\Client\Cloud\MyJudoEuClient;
 use JuControl\Client\Cloud\SystemClock;
 use JuControl\Client\Cloud\TokenStore;
+use JuControl\Codec\BinaryHelper;
 use JuControl\Codec\ISoftSafeCodec;
 use JuControl\Domain\CommandResult;
 use JuControl\Domain\DeviceInfo;
@@ -41,6 +42,9 @@ class JuControlCloudGateway extends IPSModuleStrict
     private const SCENE_FOLLOWUP_DELAY_MS = 5000;
     private const SEMAPHORE_TIMEOUT_MS = 5000;
 
+    /** Ab so vielen Fehlschlägen in Folge gilt die Cloud als gestört; einzelne Aussetzer sind normal. */
+    private const OUTAGE_FAILURES = 3;
+
     private ?HttpClientInterface $injectedHttpClient = null;
     private ?ClockInterface $injectedClock = null;
 
@@ -68,9 +72,12 @@ class JuControlCloudGateway extends IPSModuleStrict
         $this->SetBuffer('RawDeviceData', '{}');
         $this->SetBuffer('DeviceAddresses', '{}');
         $this->SetBuffer('CommandCooldowns', '{}');
+        $this->SetBuffer('WrittenLeakageBytes', '{}');
         $this->SetBuffer('PendingFollowUps', '[]');
         $this->SetBuffer('DeviceStats', '{}');
         $this->SetBuffer('FailureCount', '0');
+        $this->SetBuffer('FailingSince', '0');
+        $this->SetBuffer('OutageLogged', '0');
         $this->SetBuffer('LastLatencyMs', '0');
         $this->SetBuffer('LastSuccessTs', '0');
         $this->SetBuffer('LastError', '');
@@ -191,6 +198,7 @@ class JuControlCloudGateway extends IPSModuleStrict
         $rawCache = $this->decodeJsonBuffer('RawDeviceData');
         $daCache = $this->decodeJsonBuffer('DeviceAddresses');
         $cooldowns = $this->decodeJsonBuffer('CommandCooldowns');
+        $writtenLeakageBytes = $this->decodeJsonBuffer('WrittenLeakageBytes');
         $deviceStates = $this->decodeJsonBuffer('DeviceStates');
         $deviceStats = $this->decodeJsonBuffer('DeviceStats');
 
@@ -232,12 +240,15 @@ class JuControlCloudGateway extends IPSModuleStrict
             if (DeviceTypeRegistry::isISoftSafeCompatible($dt)) {
                 $previousRegs = is_array($rawCache[$sn] ?? null) ? $rawCache[$sn] : null;
                 $state = $safeCodec->decode($deviceObject, $previousRegs, $now);
-                $rawCache[$sn] = $state->rawRegisters;
+                $rawCache[$sn] = $this->keepWrittenLeakageByte($state->rawRegisters, $writtenLeakageBytes[$sn] ?? null, $now);
 
                 if (!$this->isInCooldown($cooldowns, $sn, $now)) {
                     $payload = $this->mergeStatsIntoStatePayload($state->toArray(), $deviceStats[$sn] ?? null);
-                    $deviceStates[$sn] = $payload;
                     $this->sendStateUpdateToChildren($payload);
+
+                    // Registers without usable content are missing in this state: keep their last known values
+                    $payload['State'] += is_array($deviceStates[$sn]['State'] ?? null) ? $deviceStates[$sn]['State'] : [];
+                    $deviceStates[$sn] = $payload;
                 } else {
                     $this->SendDebug('Poll', sprintf('Skipping StateUpdate for SN %s during cooldown.', $sn), 0);
                 }
@@ -442,7 +453,9 @@ class JuControlCloudGateway extends IPSModuleStrict
                     is_array($item['extraParams'] ?? null) ? $item['extraParams'] : [],
                 ));
             } catch (Throwable $e) {
-                $this->SendDebug('FollowUp', SecretSanitizer::sanitizeString($e->getMessage()), 0);
+                $error = SecretSanitizer::sanitizeString($e->getMessage());
+                $this->SendDebug('FollowUp', $error, 0);
+                $this->LogMessage(sprintf('Follow-up command (index=%d) failed: %s', (int) ($item['index'] ?? 0), $error), KL_ERROR);
             }
         }
 
@@ -729,7 +742,8 @@ class JuControlCloudGateway extends IPSModuleStrict
                     ? ISoftSafeCodec::encodeHardnessHex($hardness)
                     : (string) $hardness;
 
-                $extra = ['action' => $scene->apiSlug()];
+                // Ending a scene requires both fields empty, otherwise the cloud keeps reporting it until it expires
+                $extra = ['action' => $scene->apiSlug(), 'sleeptime' => '', 'disable_time' => ''];
                 if ($scene !== WaterScene::Normal) {
                     $extra['sleeptime'] = (string) $durationHours;
                     $extra['disable_time'] = (string) ($this->getClock()->now() + ($durationHours * 3600));
@@ -771,7 +785,22 @@ class JuControlCloudGateway extends IPSModuleStrict
                 );
             }
 
-            return $facade->executeCommand($sn, $dt, $command, $value, $context);
+            $result = $facade->executeCommand($sn, $dt, $command, $value, $context);
+            $register792 = $facade->getRegisterCache()[$sn]['792'] ?? null;
+            if ($register792 !== ($rawCache[$sn]['792'] ?? null)) {
+                $rawCache = $this->decodeJsonBuffer('RawDeviceData');
+                $rawCache[$sn]['792'] = $register792;
+                $this->SetBuffer('RawDeviceData', json_encode($rawCache, JSON_THROW_ON_ERROR));
+
+                $written = $this->decodeJsonBuffer('WrittenLeakageBytes');
+                $written[$sn] = [
+                    'byte' => BinaryHelper::hexToBytes($register792['data'])[18],
+                    'until' => $this->getClock()->now() + self::COMMAND_COOLDOWN_SECONDS,
+                ];
+                $this->SetBuffer('WrittenLeakageBytes', json_encode($written, JSON_THROW_ON_ERROR));
+            }
+
+            return $result;
         } catch (InvalidArgumentException $e) {
             return CommandResult::failure('invalid_argument', $e->getMessage());
         } catch (Throwable $e) {
@@ -941,17 +970,42 @@ class JuControlCloudGateway extends IPSModuleStrict
         if ($previousFailures > 0) {
             $this->broadcastGatewayStatus(true, self::STATUS_ACTIVE, 'Cloud gateway active');
         }
+
+        if ($this->GetBuffer('OutageLogged') === '1') {
+            $minutes = intdiv($this->getClock()->now() - (int) $this->GetBuffer('FailingSince'), 60);
+            $this->SetBuffer('OutageLogged', '0');
+            $this->LogMessage(sprintf('JUDO cloud available again after %d minutes.', $minutes), KL_NOTIFY);
+        }
     }
 
+    /**
+     * Ein einzelner Aussetzer steht nur im Debug: Status, Abrufintervall und Geräte bleiben unverändert.
+     * Eine abgelehnte Anmeldung und ein Gateway, das noch nie Daten hatte, zeigen den Fehler sofort.
+     */
     private function recordFailure(int $statusCode, string $message): void
     {
         $sanitized = SecretSanitizer::sanitizeString($message);
         $failures = ((int) $this->GetBuffer('FailureCount')) + 1;
+        $outageLogged = $this->GetBuffer('OutageLogged') === '1';
 
         $this->SetBuffer('FailureCount', (string) $failures);
         $this->SetBuffer('LastError', $sanitized);
-        $this->SetStatus($statusCode);
         $this->SendDebug('Error', $sanitized, 0);
+        if ($failures === 1 && !$outageLogged) {
+            $this->SetBuffer('FailingSince', (string) $this->getClock()->now());
+        }
+
+        $isOutage = $statusCode === self::STATUS_AUTH_FAILED || $failures >= self::OUTAGE_FAILURES;
+        if ($isOutage && !$outageLogged) {
+            $this->SetBuffer('OutageLogged', '1');
+            $this->LogMessage(sprintf('JUDO cloud not available (%d failed requests in a row): %s', $failures, $sanitized), KL_WARNING);
+        }
+
+        if (!$isOutage && !$outageLogged && (int) $this->GetBuffer('LastSuccessTs') > 0) {
+            return;
+        }
+
+        $this->SetStatus($statusCode);
 
         $base = $this->getEffectiveRefreshInterval();
         if ($base > 0) {
@@ -1029,6 +1083,23 @@ class JuControlCloudGateway extends IPSModuleStrict
         $until = isset($cooldowns[$sn]) && is_numeric($cooldowns[$sn]) ? (int) $cooldowns[$sn] : 0;
 
         return $until > $now;
+    }
+
+    /**
+     * Right after a write to 792/18 the cloud still reports the old byte. The next read-modify-write has to
+     * start from the written one; everything else in the registers is taken from the cloud.
+     *
+     * @param array<string, mixed> $registers
+     * @return array<string, mixed>
+     */
+    private function keepWrittenLeakageByte(array $registers, mixed $written, int $now): array
+    {
+        $register792 = $registers['792']['data'] ?? null;
+        if (is_array($written) && (int) ($written['until'] ?? 0) > $now && is_string($register792)) {
+            $registers['792']['data'] = BinaryHelper::replaceByte($register792, 18, (int) ($written['byte'] ?? 0));
+        }
+
+        return $registers;
     }
 
     private function setCooldown(string $sn, int $seconds): void

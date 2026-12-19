@@ -123,6 +123,23 @@ final class BinaryHelper
         return $trimmed;
     }
 
+    /**
+     * Replaces one byte in a hex string and keeps an optional register prefix like "2:".
+     */
+    public static function replaceByte(string $hex, int $index, int $byte): string
+    {
+        $bytes = self::hexToBytes($hex);
+        if (!isset($bytes[$index])) {
+            throw new InvalidArgumentException(sprintf('Byte %d is not part of the hex string.', $index));
+        }
+        $bytes[$index] = $byte & 0xFF;
+
+        $trimmed = trim($hex);
+        $prefix = substr($trimmed, 0, strlen($trimmed) - strlen(self::stripRegisterPrefix($trimmed)));
+
+        return $prefix . bin2hex(pack('C*', ...$bytes));
+    }
+
     public static function isBitSet(int $byte, int $bit): bool
     {
         return (($byte >> $bit) & 1) === 1;

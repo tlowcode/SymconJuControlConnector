@@ -468,7 +468,8 @@ final class JuControlCloudFacade
                     ? ISoftSafeCodec::encodeHardnessHex($hardness)
                     : (string) $hardness;
 
-                $extra = ['action' => $scene->apiSlug()];
+                // Ending a scene requires both fields empty, otherwise the cloud keeps reporting it until it expires
+                $extra = ['action' => $scene->apiSlug(), 'sleeptime' => '', 'disable_time' => ''];
                 if ($scene !== WaterScene::Normal) {
                     $extra['sleeptime'] = (string) $durationHours;
                     $extra['disable_time'] = (string) ($this->clock->now() + ($durationHours * 3600));
@@ -520,8 +521,12 @@ final class JuControlCloudFacade
             case 'set_holiday_mode':
                 $mode = HolidayMode::from((int) $value);
                 $byte18 = $this->resolveCurrentByte18($serialNumber, $context);
+                if ($byte18 === null) {
+                    return self::leakageRegisterUnknown();
+                }
                 $hex = ISoftSafeCodec::encodeHolidayModeRmw($byte18, $mode);
                 $this->withKnmAuth(fn (): array => $this->euClient->writeData($serialNumber, $deviceType, $da, 77, $hex));
+                $this->rememberByte18($serialNumber, $hex);
 
                 return CommandResult::success(['wsHolidayMode' => $mode->value]);
 
@@ -595,6 +600,9 @@ final class JuControlCloudFacade
                     return CommandResult::failure('invalid_argument', 'Expected auto and closeOnLeak booleans.');
                 }
                 $byte18 = $this->resolveCurrentByte18($serialNumber, $context);
+                if ($byte18 === null) {
+                    return self::leakageRegisterUnknown();
+                }
                 $this->withKnmAuth(fn (): array => $this->euClient->writeMicroLeakConfig(
                     $serialNumber,
                     $deviceType,
@@ -603,6 +611,10 @@ final class JuControlCloudFacade
                     (bool) $value['auto'],
                     (bool) $value['closeOnLeak'],
                 ));
+                $this->rememberByte18(
+                    $serialNumber,
+                    ISoftSafeCodec::encodeMicroLeakConfigRmw($byte18, (bool) $value['auto'], (bool) $value['closeOnLeak']),
+                );
 
                 return CommandResult::success([
                     'microLeakAuto' => (bool) $value['auto'],
@@ -777,10 +789,18 @@ final class JuControlCloudFacade
         });
     }
 
+    private static function leakageRegisterUnknown(): CommandResult
+    {
+        return CommandResult::failure('register_unknown', 'No complete leakage protection data (register 792) received yet.');
+    }
+
     /**
+     * Returns null while register 792 is unknown: writing 792/18 from an assumed 0 would reset
+     * the micro-leakage and holiday bits that are not part of the command.
+     *
      * @param array<string, mixed> $context
      */
-    private function resolveCurrentByte18(string $serialNumber, array $context): int
+    private function resolveCurrentByte18(string $serialNumber, array $context): ?int
     {
         if (isset($context['currentByte18']) && is_numeric($context['currentByte18'])) {
             return ((int) $context['currentByte18']) & 0xFF;
@@ -794,7 +814,18 @@ final class JuControlCloudFacade
             }
         }
 
-        return 0;
+        return null;
+    }
+
+    /**
+     * The next read-modify-write may follow before the cloud reports the new register content.
+     */
+    private function rememberByte18(string $serialNumber, string $hexByte): void
+    {
+        $reg792 = $this->registerCache[$serialNumber]['792']['data'] ?? null;
+        if (is_string($reg792) && isset(BinaryHelper::hexToBytes($reg792)[18])) {
+            $this->registerCache[$serialNumber]['792']['data'] = BinaryHelper::replaceByte($reg792, 18, (int) hexdec($hexByte));
+        }
     }
 
     private function log(string $topic, string $message): void
