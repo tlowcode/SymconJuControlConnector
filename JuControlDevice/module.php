@@ -28,6 +28,7 @@ class JuControlDevice extends IPSModuleStrict
 
     private const ATTR_CAPABILITIES = 'KnownCapabilities';
     private const ATTR_CLOUD_DEVICETYPE = 'CloudDeviceType';
+    private const ATTR_HIDDEN_BY_MODULE = 'HiddenByModule';
     private const ATTR_NAME_MIGRATION_VERSION = 'VariableNameMigrationVersion';
     private const ATTR_NAME_LANGUAGE_APPLIED = 'VariableNameLanguageApplied';
     private const NAME_MIGRATION_TARGET_VERSION = 3;
@@ -55,6 +56,7 @@ class JuControlDevice extends IPSModuleStrict
         $this->RegisterPropertyString(self::PROP_VARIABLE_NAME_LANGUAGE, self::LANGUAGE_AUTO);
         $this->RegisterAttributeString(self::ATTR_CAPABILITIES, '[]');
         $this->RegisterAttributeString(self::ATTR_CLOUD_DEVICETYPE, '');
+        $this->RegisterAttributeString(self::ATTR_HIDDEN_BY_MODULE, '[]');
         $this->RegisterAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, 0);
         $this->RegisterAttributeString(self::ATTR_NAME_LANGUAGE_APPLIED, '');
 
@@ -227,7 +229,7 @@ class JuControlDevice extends IPSModuleStrict
                     continue;
                 }
                 if (IPS_HasChildren($existingId)) {
-                    IPS_SetHidden($existingId, true);
+                    $this->hideVariable($definition->ident, $existingId);
                     $this->DisableAction($definition->ident);
                     $this->SendDebug(
                         __FUNCTION__,
@@ -256,10 +258,7 @@ class JuControlDevice extends IPSModuleStrict
                 true,
             );
 
-            $varId = $this->findObjectIdByIdent($definition->ident);
-            if ($varId !== false) {
-                IPS_SetHidden($varId, false);
-            }
+            $this->unhideVariable($definition->ident);
 
             if (in_array($family, $definition->actionFamilies, true)) {
                 $this->EnableAction($definition->ident);
@@ -267,6 +266,52 @@ class JuControlDevice extends IPSModuleStrict
                 $this->DisableAction($definition->ident);
             }
         }
+    }
+
+    /**
+     * Merkt sich, was das Modul selbst ausblendet: Die Sichtbarkeit gehört dem Anwender, seine
+     * ausgeblendeten Variablen dürfen beim Speichern der Instanz nicht wieder auftauchen.
+     */
+    private function hideVariable(string $ident, int $variableId): void
+    {
+        if (IPS_GetObject($variableId)['ObjectIsHidden']) {
+            return;
+        }
+
+        IPS_SetHidden($variableId, true);
+        $this->writeHiddenByModule([...$this->hiddenByModule(), $ident]);
+    }
+
+    private function unhideVariable(string $ident): void
+    {
+        $hidden = $this->hiddenByModule();
+        if (!in_array($ident, $hidden, true)) {
+            return;
+        }
+
+        $variableId = $this->findObjectIdByIdent($ident);
+        if ($variableId !== false) {
+            IPS_SetHidden($variableId, false);
+        }
+        $this->writeHiddenByModule(array_diff($hidden, [$ident]));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function hiddenByModule(): array
+    {
+        $decoded = json_decode($this->ReadAttributeString(self::ATTR_HIDDEN_BY_MODULE), true);
+
+        return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+    }
+
+    /**
+     * @param array<int, string> $idents
+     */
+    private function writeHiddenByModule(array $idents): void
+    {
+        $this->WriteAttributeString(self::ATTR_HIDDEN_BY_MODULE, json_encode(array_values(array_unique($idents)), JSON_THROW_ON_ERROR));
     }
 
     private function migrateVariableNamesIfNeeded(): void

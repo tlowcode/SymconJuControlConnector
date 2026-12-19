@@ -103,6 +103,29 @@ final class DeviceMigrationTest extends TestCase
         $this->assertArrayHasKey('softWaterTotal', SymconRuntime::$variables[self::DEVICE_ID]);
     }
 
+    public function testVariablesHiddenByTheUserStayHidden(): void
+    {
+        $this->seedLegacyInstance();
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+        $deviceId = SymconRuntime::$variables[self::DEVICE_ID]['deviceID']['id'];
+        $hardnessId = SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['id'];
+        SymconRuntime::$hiddenObjects[$deviceId] = true;
+        SymconRuntime::$hiddenObjects[$hardnessId] = true;
+        SymconRuntime::$objectChildren[$hardnessId] = [70001];
+
+        $this->device()->ApplyChanges();
+        $this->assertTrue(SymconRuntime::$hiddenObjects[$deviceId]);
+        $this->assertTrue(SymconRuntime::$hiddenObjects[$hardnessId]);
+
+        // Auch nach dem Aus- und Einschalten der Gruppe bleibt die Wahl des Anwenders erhalten
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', false);
+        $this->device()->ApplyChanges();
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', true);
+        $this->device()->ApplyChanges();
+        $this->assertTrue(SymconRuntime::$hiddenObjects[$hardnessId]);
+        $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['action']);
+    }
+
     public function testHidingVariablesWithChildObjectsHidesInsteadOfDeletingWithoutWarning(): void
     {
         $this->seedLegacyInstance();

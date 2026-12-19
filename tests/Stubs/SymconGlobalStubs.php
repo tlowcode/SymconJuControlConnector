@@ -233,6 +233,16 @@ if (!function_exists('IPS_LogMessage')) {
     }
 }
 
+if (!function_exists('IPS_GetObject')) {
+    /**
+     * @return array{ObjectID: int, ObjectIsHidden: bool}
+     */
+    function IPS_GetObject(int $ObjectID): array
+    {
+        return ['ObjectID' => $ObjectID, 'ObjectIsHidden' => SymconRuntime::$hiddenObjects[$ObjectID] ?? false];
+    }
+}
+
 if (!function_exists('IPS_SetHidden')) {
     function IPS_SetHidden(int $ObjectID, bool $Hidden): bool
     {
