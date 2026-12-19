@@ -126,6 +126,32 @@ final class DeviceMigrationTest extends TestCase
         $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['action']);
     }
 
+    /**
+     * Frühere 2.0-Stände blendeten Variablen abgeschalteter Gruppen aus, ohne es sich zu merken.
+     */
+    public function testVariablesHiddenByAnEarlierVersionBecomeVisibleAgain(): void
+    {
+        $this->seedLegacyInstance();
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+        $ids = [
+            SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['id'],
+            SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Shower']['id'],
+        ];
+        foreach ($ids as $id) {
+            SymconRuntime::$objectChildren[$id] = [70001];
+            SymconRuntime::$hiddenObjects[$id] = true;
+        }
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', false);
+        $this->device()->ApplyChanges();
+
+        SymconRuntime::setProperty(self::DEVICE_ID, 'ShowWaterSceneConfig', true);
+        $this->device()->ApplyChanges();
+
+        foreach ($ids as $id) {
+            $this->assertFalse(SymconRuntime::$hiddenObjects[$id]);
+        }
+    }
+
     public function testHidingVariablesWithChildObjectsHidesInsteadOfDeletingWithoutWarning(): void
     {
         $this->seedLegacyInstance();

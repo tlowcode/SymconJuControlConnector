@@ -80,8 +80,9 @@ final class CurlHttpClient implements HttpClientInterface
             $errno = curl_errno($ch);
             $error = SecretSanitizer::sanitizeString(curl_error($ch));
 
+            // The message ends up in the message log: no query, it contains the account name and serial number
             throw new HttpException(
-                message: sprintf('HTTP request failed (%s): [%d] %s', $sanitizedUrl, $errno, $error),
+                message: sprintf('HTTP request failed (%s): [%d] %s', explode('?', $sanitizedUrl, 2)[0], $errno, $error),
                 curlErrno: $errno,
                 durationMs: $durationMs,
                 sanitizedUrl: $sanitizedUrl,

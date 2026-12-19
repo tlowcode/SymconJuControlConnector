@@ -28,6 +28,7 @@ class JuControlDevice extends IPSModuleStrict
 
     private const ATTR_CAPABILITIES = 'KnownCapabilities';
     private const ATTR_CLOUD_DEVICETYPE = 'CloudDeviceType';
+    private const ATTR_CLOUD_DEVICETYPE_SERIAL = 'CloudDeviceTypeSerial';
     private const ATTR_HIDDEN_BY_MODULE = 'HiddenByModule';
     private const ATTR_NAME_MIGRATION_VERSION = 'VariableNameMigrationVersion';
     private const ATTR_NAME_LANGUAGE_APPLIED = 'VariableNameLanguageApplied';
@@ -56,7 +57,8 @@ class JuControlDevice extends IPSModuleStrict
         $this->RegisterPropertyString(self::PROP_VARIABLE_NAME_LANGUAGE, self::LANGUAGE_AUTO);
         $this->RegisterAttributeString(self::ATTR_CAPABILITIES, '[]');
         $this->RegisterAttributeString(self::ATTR_CLOUD_DEVICETYPE, '');
-        $this->RegisterAttributeString(self::ATTR_HIDDEN_BY_MODULE, '[]');
+        $this->RegisterAttributeString(self::ATTR_CLOUD_DEVICETYPE_SERIAL, '');
+        $this->RegisterAttributeString(self::ATTR_HIDDEN_BY_MODULE, '');
         $this->RegisterAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, 0);
         $this->RegisterAttributeString(self::ATTR_NAME_LANGUAGE_APPLIED, '');
 
@@ -216,6 +218,8 @@ class JuControlDevice extends IPSModuleStrict
 
     private function maintainVariables(string $family, array $capabilities): void
     {
+        $this->adoptVariablesHiddenByEarlierVersions($family);
+
         foreach (VariableCatalog::forFamily($family) as $position => $definition) {
             if ($definition->requires !== null && !in_array($definition->requires, $capabilities, true)) {
                 continue;
@@ -280,6 +284,25 @@ class JuControlDevice extends IPSModuleStrict
 
         IPS_SetHidden($variableId, true);
         $this->writeHiddenByModule([...$this->hiddenByModule(), $ident]);
+    }
+
+    /**
+     * Frühere 2.0-Stände blendeten Variablen abgeschalteter Gruppen aus, ohne es sich zu merken.
+     */
+    private function adoptVariablesHiddenByEarlierVersions(string $family): void
+    {
+        if ($this->ReadAttributeString(self::ATTR_HIDDEN_BY_MODULE) !== '') {
+            return;
+        }
+
+        $hidden = [];
+        foreach (VariableCatalog::forFamily($family) as $definition) {
+            $variableId = $this->isGroupVisible($definition->group) ? false : $this->findObjectIdByIdent($definition->ident);
+            if ($variableId !== false && IPS_GetObject($variableId)['ObjectIsHidden']) {
+                $hidden[] = $definition->ident;
+            }
+        }
+        $this->writeHiddenByModule($hidden);
     }
 
     private function unhideVariable(string $ident): void
@@ -535,9 +558,10 @@ class JuControlDevice extends IPSModuleStrict
         }
 
         $capabilities = $this->capabilityList($payload['Capabilities'] ?? []);
-        if ($capabilities !== $this->knownCapabilities() || $cloudDeviceType !== $this->ReadAttributeString(self::ATTR_CLOUD_DEVICETYPE)) {
+        if ($capabilities !== $this->knownCapabilities() || $cloudDeviceType !== $this->cloudDeviceType()) {
             $this->WriteAttributeString(self::ATTR_CAPABILITIES, json_encode($capabilities, JSON_THROW_ON_ERROR));
             $this->WriteAttributeString(self::ATTR_CLOUD_DEVICETYPE, $cloudDeviceType);
+            $this->WriteAttributeString(self::ATTR_CLOUD_DEVICETYPE_SERIAL, $this->serialNumber());
             $this->maintainVariables($family, $this->effectiveCapabilities($capabilities));
         }
 
@@ -820,16 +844,28 @@ class JuControlDevice extends IPSModuleStrict
     /**
      * Maßgeblich ist die Gerätekennung, die die Cloud meldet: Eine als 0x33 eingerichtete K SAFE+ (0x67)
      * wird sonst zwar ausgelesen, beantwortet Kommandos mit dt=0x33 aber leer. Die Property gilt bis zum
-     * ersten Datensatz und wenn sie auf eine andere Gerätefamilie geändert wurde.
+     * ersten Datensatz der eingestellten Seriennummer und wenn sie auf eine andere Gerätefamilie geändert wurde.
      */
     private function effectiveDeviceType(): string
     {
-        $cloudDeviceType = $this->ReadAttributeString(self::ATTR_CLOUD_DEVICETYPE);
+        $cloudDeviceType = $this->cloudDeviceType();
         if ($cloudDeviceType !== '' && VariableCatalog::familyKey($cloudDeviceType) === $this->configuredFamily()) {
             return $cloudDeviceType;
         }
 
         return $this->configuredDeviceType();
+    }
+
+    /**
+     * Leer, solange die Cloud zur eingestellten Seriennummer noch keine Kennung gemeldet hat.
+     */
+    private function cloudDeviceType(): string
+    {
+        if ($this->ReadAttributeString(self::ATTR_CLOUD_DEVICETYPE_SERIAL) !== $this->serialNumber()) {
+            return '';
+        }
+
+        return $this->ReadAttributeString(self::ATTR_CLOUD_DEVICETYPE);
     }
 
     private function configuredFamily(): ?string

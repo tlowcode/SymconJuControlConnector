@@ -74,6 +74,19 @@ final class CloudRobustnessTest extends TestCase
         $this->assertStringContainsString('&dt=0x33&', $this->lastUrl());
     }
 
+    public function testDeviceTypeOfThePreviousSerialNumberIsNotUsed(): void
+    {
+        $this->poll($this->cloudData('0x67'));
+
+        // Das Gateway kennt die neue Anlage noch nicht
+        SymconRuntime::setProperty(self::DEVICE_ID, 'SerialNumber', '99999999');
+        $this->device->ApplyChanges();
+        $this->assertSame(50, $this->variable('setSaltStock')['presentation']['MAX']);
+
+        $this->command('Hardness_Normal', 10);
+        $this->assertStringContainsString('&serial_number=99999999&dt=0x33&', $this->lastUrl());
+    }
+
     public function testSaltStockLimitFollowsTheDeviceTypeReportedByTheCloud(): void
     {
         $this->assertSame(50, $this->variable('setSaltStock')['presentation']['MAX']);
@@ -143,11 +156,65 @@ final class CloudRobustnessTest extends TestCase
         ];
     }
 
+    /**
+     * @return array<string, array{string, mixed, string, string, mixed}>
+     */
+    public static function commandsWithRegister(): array
+    {
+        return [
+            'Wasserstopp' => ['waterStop', true, '792', 'waterStop', true],
+            'Wunschhärte' => ['Hardness_Normal', 9, '790', 'targetHardness', 9],
+            'Salzvorrat' => ['setSaltStock', 45, '94', 'saltLevel', 45],
+        ];
+    }
+
+    /**
+     * Der letzte brauchbare Registerinhalt ist älter als das Kommando und darf dessen Ergebnis nicht überschreiben.
+     */
+    #[DataProvider('commandsWithRegister')]
+    public function testUnusableRegisterDoesNotRevertTheResultOfACommand(
+        string $ident,
+        mixed $value,
+        string $register,
+        string $resultIdent,
+        mixed $expected,
+    ): void {
+        $this->poll($this->cloudData());
+        $this->assertNotSame($expected, $this->variable($resultIdent)['value']);
+        $this->command($ident, $value);
+        $this->assertSame($expected, $this->variable($resultIdent)['value']);
+
+        $this->clock->sleepMs(60000);
+        $empty = $this->cloudData();
+        $empty['data'][0]['data'][0]['data'][$register]['data'] = '';
+        $this->poll($empty);
+
+        $this->assertSame($expected, $this->variable($resultIdent)['value']);
+    }
+
+    public function testSecondReadModifyWriteStartsFromTheFirstOne(): void
+    {
+        $before = $this->withRegister792Byte18($this->cloudData(), '00');
+        $this->poll($before);
+
+        $this->command('wsHolidayMode', 1);
+        $this->assertStringContainsString('&index=77&data=2&', $this->lastUrl());
+
+        $this->command('microLeakAuto', true);
+        $this->assertStringContainsString('&index=77&data=42&', $this->lastUrl());
+
+        // Kurz nach einem Kommando liefert die Cloud noch den alten Registerinhalt
+        $this->poll($before);
+        $this->command('microLeakAction', true);
+        $this->assertStringContainsString('&index=77&data=62&', $this->lastUrl());
+    }
+
     public function testEmptyRegistersKeepAllValues(): void
     {
         $complete = $this->cloudData();
         $this->poll($complete);
         $before = array_column(SymconRuntime::$variables[self::DEVICE_ID], 'value', 'name');
+        $capabilities = SymconRuntime::$attributes[self::DEVICE_ID]['KnownCapabilities'];
 
         $empty = $complete;
         foreach ($empty['data'][0]['data'][0]['data'] as $key => $register) {
@@ -158,6 +225,7 @@ final class CloudRobustnessTest extends TestCase
         $this->poll($empty);
 
         $this->assertSame($before, array_column(SymconRuntime::$variables[self::DEVICE_ID], 'value', 'name'));
+        $this->assertSame($capabilities, SymconRuntime::$attributes[self::DEVICE_ID]['KnownCapabilities']);
     }
 
     public function testGarbageInOneRegisterDoesNotAbortThePoll(): void
@@ -208,6 +276,21 @@ final class CloudRobustnessTest extends TestCase
         $this->assertStringContainsString('waterStop', $errors[0]);
         $this->assertStringContainsString('HTTP 503', $errors[0]);
         $this->assertFalse($this->variable('waterStop')['value']);
+    }
+
+    public function testFailedFollowUpCommandIsLogged(): void
+    {
+        $this->poll($this->withRegister792Byte18($this->cloudData(), '02'));
+        $this->command('holiday', true);
+
+        $this->http->enqueueJson([], 503);
+        $this->clock->sleepMs(4000);
+        $this->gateway->ProcessFollowUps();
+
+        $errors = $this->log(self::GATEWAY_ID, KL_ERROR);
+        $this->assertCount(1, $errors);
+        $this->assertStringContainsString('index=77', $errors[0]);
+        $this->assertStringContainsString('HTTP 503', $errors[0]);
     }
 
     public function testEmptyCloudResponseToACommandIsLogged(): void
@@ -270,6 +353,23 @@ final class CloudRobustnessTest extends TestCase
         $notices = $this->log(self::GATEWAY_ID, KL_NOTIFY);
         $this->assertCount(1, $notices);
         $this->assertStringContainsString('5 minutes', $notices[0]);
+    }
+
+    public function testSavingTheGatewayDuringAnOutageDoesNotHideIt(): void
+    {
+        $this->poll($this->cloudData());
+        for ($i = 0; $i < 3; $i++) {
+            $this->http->enqueueJson([], 503);
+            $this->assertFalse($this->gateway->Poll());
+        }
+
+        $this->gateway->ApplyChanges();
+        $this->http->enqueueJson([], 503);
+        $this->assertFalse($this->gateway->Poll());
+
+        $this->assertSame(JuControlCloudGateway::STATUS_CLOUD_UNREACHABLE, SymconRuntime::$instanceStatus[self::GATEWAY_ID]);
+        $this->assertSame(207, SymconRuntime::$instanceStatus[self::DEVICE_ID]);
+        $this->assertCount(1, $this->log(self::GATEWAY_ID, KL_WARNING));
     }
 
     public function testRejectedLoginIsReportedImmediately(): void

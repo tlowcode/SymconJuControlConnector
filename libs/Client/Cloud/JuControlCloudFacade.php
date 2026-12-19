@@ -526,6 +526,7 @@ final class JuControlCloudFacade
                 }
                 $hex = ISoftSafeCodec::encodeHolidayModeRmw($byte18, $mode);
                 $this->withKnmAuth(fn (): array => $this->euClient->writeData($serialNumber, $deviceType, $da, 77, $hex));
+                $this->rememberByte18($serialNumber, $hex);
 
                 return CommandResult::success(['wsHolidayMode' => $mode->value]);
 
@@ -610,6 +611,10 @@ final class JuControlCloudFacade
                     (bool) $value['auto'],
                     (bool) $value['closeOnLeak'],
                 ));
+                $this->rememberByte18(
+                    $serialNumber,
+                    ISoftSafeCodec::encodeMicroLeakConfigRmw($byte18, (bool) $value['auto'], (bool) $value['closeOnLeak']),
+                );
 
                 return CommandResult::success([
                     'microLeakAuto' => (bool) $value['auto'],
@@ -810,6 +815,17 @@ final class JuControlCloudFacade
         }
 
         return null;
+    }
+
+    /**
+     * The next read-modify-write may follow before the cloud reports the new register content.
+     */
+    private function rememberByte18(string $serialNumber, string $hexByte): void
+    {
+        $reg792 = $this->registerCache[$serialNumber]['792']['data'] ?? null;
+        if (is_string($reg792) && isset(BinaryHelper::hexToBytes($reg792)[18])) {
+            $this->registerCache[$serialNumber]['792']['data'] = BinaryHelper::replaceByte($reg792, 18, (int) hexdec($hexByte));
+        }
     }
 
     private function log(string $topic, string $message): void

@@ -237,9 +237,14 @@ class JuControlCloudGateway extends IPSModuleStrict
             if (DeviceTypeRegistry::isISoftSafeCompatible($dt)) {
                 $previousRegs = is_array($rawCache[$sn] ?? null) ? $rawCache[$sn] : null;
                 $state = $safeCodec->decode($deviceObject, $previousRegs, $now);
-                $rawCache[$sn] = $state->rawRegisters;
+                $inCooldown = $this->isInCooldown($cooldowns, $sn, $now);
 
-                if (!$this->isInCooldown($cooldowns, $sn, $now)) {
+                // Right after a command the cloud still reports the old registers
+                if (!$inCooldown || $previousRegs === null) {
+                    $rawCache[$sn] = $state->rawRegisters;
+                }
+
+                if (!$inCooldown) {
                     $payload = $this->mergeStatsIntoStatePayload($state->toArray(), $deviceStats[$sn] ?? null);
                     $deviceStates[$sn] = $payload;
                     $this->sendStateUpdateToChildren($payload);
@@ -447,7 +452,9 @@ class JuControlCloudGateway extends IPSModuleStrict
                     is_array($item['extraParams'] ?? null) ? $item['extraParams'] : [],
                 ));
             } catch (Throwable $e) {
-                $this->SendDebug('FollowUp', SecretSanitizer::sanitizeString($e->getMessage()), 0);
+                $error = SecretSanitizer::sanitizeString($e->getMessage());
+                $this->SendDebug('FollowUp', $error, 0);
+                $this->LogMessage(sprintf('Follow-up command (index=%d) failed: %s', (int) ($item['index'] ?? 0), $error), KL_ERROR);
             }
         }
 
@@ -777,7 +784,15 @@ class JuControlCloudGateway extends IPSModuleStrict
                 );
             }
 
-            return $facade->executeCommand($sn, $dt, $command, $value, $context);
+            $result = $facade->executeCommand($sn, $dt, $command, $value, $context);
+            $register792 = $facade->getRegisterCache()[$sn]['792'] ?? null;
+            if ($register792 !== ($rawCache[$sn]['792'] ?? null)) {
+                $rawCache = $this->decodeJsonBuffer('RawDeviceData');
+                $rawCache[$sn]['792'] = $register792;
+                $this->SetBuffer('RawDeviceData', json_encode($rawCache, JSON_THROW_ON_ERROR));
+            }
+
+            return $result;
         } catch (InvalidArgumentException $e) {
             return CommandResult::failure('invalid_argument', $e->getMessage());
         } catch (Throwable $e) {
@@ -978,7 +993,7 @@ class JuControlCloudGateway extends IPSModuleStrict
             $this->LogMessage(sprintf('JUDO cloud not available (%d failed requests in a row): %s', $failures, $sanitized), KL_WARNING);
         }
 
-        if (!$isOutage && (int) $this->GetBuffer('LastSuccessTs') > 0) {
+        if (!$isOutage && !$outageLogged && (int) $this->GetBuffer('LastSuccessTs') > 0) {
             return;
         }
 

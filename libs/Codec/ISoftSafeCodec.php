@@ -76,27 +76,25 @@ final class ISoftSafeCodec
             'ccuVersion' => is_string($dataContainer['sv'] ?? null) ? $dataContainer['sv'] : '',
         ];
 
-        $this->decodeRegister1($registers, $values);
-        $this->decodeRegister2($registers, $values);
-        $this->decodeRegister3($registers, $values);
-        $this->decodeRegister5($registers, $values);
-        $this->decodeRegister6($registers, $values);
-        $this->decodeRegister7($registers, $values, $timestamp);
-        $this->decodeRegister8($registers, $values);
-        $this->decodeRegister9($registers, $values);
-        $this->decodeRegister10($registers, $values);
-        $this->decodeRegister12($registers, $values);
-        $this->decodeRegister93($registers, $values);
-        $this->decodeRegister94($registers, $values, $typeDef->saltTankCapacityKg);
-        $this->decodeRegister790($registers, $values);
-        $this->decodeRegister791($registers, $values);
-        $this->decodeRegister792($registers, $values);
+        $registerValues = $this->decodeRegisters($registers, $timestamp, $typeDef->saltTankCapacityKg);
+
+        // The kept content of an unusable register may be older than the last command: do not report its values
+        $unusable = array_filter(
+            $incomingRegisters,
+            static fn (mixed $entry, int|string $key): bool => $entry !== null && !self::isUsableRegister($key, $entry),
+            ARRAY_FILTER_USE_BOTH,
+        );
+        $values += array_diff_key(
+            $registerValues,
+            $this->decodeRegisters(array_intersect_key($registers, $unusable), $timestamp, $typeDef->saltTankCapacityKg),
+        );
+
         $this->decodeMetadata($registers, $deviceObject, $values);
         $this->decodeWaterScenes($deviceObject, $values, $timestamp);
         $this->decodeErrors($deviceObject, $values);
 
         $capabilities = $typeDef->capabilities;
-        if (($values['hasEmergencySupply'] ?? false) === true) {
+        if (($registerValues['hasEmergencySupply'] ?? false) === true) {
             if (!in_array(DeviceCapability::EmergencySupply, $capabilities, true)) {
                 $capabilities[] = DeviceCapability::EmergencySupply;
             }
@@ -104,7 +102,7 @@ final class ISoftSafeCodec
                 $capabilities[] = DeviceCapability::BatteryTest;
             }
         }
-        if (($values['isModel2019'] ?? false) === true && !in_array(DeviceCapability::MicroLeakTest, $capabilities, true)) {
+        if (($registerValues['isModel2019'] ?? false) === true && !in_array(DeviceCapability::MicroLeakTest, $capabilities, true)) {
             $capabilities[] = DeviceCapability::MicroLeakTest;
         }
 
@@ -118,6 +116,32 @@ final class ISoftSafeCodec
             values: $values,
             rawRegisters: $registers,
         );
+    }
+
+    /**
+     * @param array<string, mixed> $registers
+     * @return array<string, mixed>
+     */
+    private function decodeRegisters(array $registers, int $timestamp, int $saltTankCapacityKg): array
+    {
+        $values = [];
+        $this->decodeRegister1($registers, $values);
+        $this->decodeRegister2($registers, $values);
+        $this->decodeRegister3($registers, $values);
+        $this->decodeRegister5($registers, $values);
+        $this->decodeRegister6($registers, $values);
+        $this->decodeRegister7($registers, $values, $timestamp);
+        $this->decodeRegister8($registers, $values);
+        $this->decodeRegister9($registers, $values);
+        $this->decodeRegister10($registers, $values);
+        $this->decodeRegister12($registers, $values);
+        $this->decodeRegister93($registers, $values);
+        $this->decodeRegister94($registers, $values, $saltTankCapacityKg);
+        $this->decodeRegister790($registers, $values);
+        $this->decodeRegister791($registers, $values);
+        $this->decodeRegister792($registers, $values);
+
+        return $values;
     }
 
     /**
