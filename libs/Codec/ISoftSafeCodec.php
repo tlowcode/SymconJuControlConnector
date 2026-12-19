@@ -18,6 +18,30 @@ final class ISoftSafeCodec
     private const LEAKAGE_REASON_CODES = [13, 14, 21, 22, 23, 24];
 
     /**
+     * Minimum number of data bytes the decoder needs per register. The cloud regularly reports
+     * `st=OK` with an empty or truncated data field (typically around 03:00 at night).
+     *
+     * @var array<int, int>
+     */
+    private const MIN_REGISTER_BYTES = [
+        1 => 3,
+        2 => 2,
+        3 => 4,
+        5 => 4,
+        6 => 4,
+        7 => 4,
+        8 => 4,
+        9 => 4,
+        10 => 1,
+        12 => 1,
+        93 => 5,
+        94 => 4,
+        790 => 27,
+        791 => 32,
+        792 => 20,
+    ];
+
+    /**
      * Decodes a single device entry from myjudo.eu `get device data`.
      * Supports partial register updates by merging with $previousRegisters.
      *
@@ -185,6 +209,9 @@ final class ISoftSafeCodec
     }
 
     /**
+     * Registers with unusable data keep their previous content, so that a read-modify-write
+     * on register 792 never starts from a lost value.
+     *
      * @param array<string, mixed> $previous
      * @param array<string, mixed> $incoming
      * @return array<string, mixed>
@@ -193,13 +220,25 @@ final class ISoftSafeCodec
     {
         $merged = $previous;
         foreach ($incoming as $key => $entry) {
-            if ($entry === null) {
+            if ($entry === null || !self::isUsableRegister($key, $entry)) {
                 continue;
             }
             $merged[(string) $key] = $entry;
         }
 
         return $merged;
+    }
+
+    private static function isUsableRegister(int|string $key, mixed $entry): bool
+    {
+        $minBytes = self::MIN_REGISTER_BYTES[$key] ?? null;
+        if ($minBytes === null) {
+            return true;
+        }
+
+        return is_array($entry)
+            && is_string($entry['data'] ?? null)
+            && count(BinaryHelper::hexToBytes($entry['data'])) >= $minBytes;
     }
 
     /**

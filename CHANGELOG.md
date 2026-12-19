@@ -27,6 +27,11 @@ All notable changes to `SymconJuControlConnector` are documented in this file.
 - Corrected hex encoding for normal hardness (`index=60`/`201`, K1/K2) and sleep duration (`index=171`, K7).
 - Corrected 16-bit LE bitshift bug in `i-soft plus` decoding and MSB-only valve decoding (K9).
 - Completed `i-soft plus` (OptiSoft) cloud parity: wired `set_scene_hardness` (`set waterscene <slug>`), `get_optisoft_waterscene` polling overlay, `contract / service date` fallback when `service date === '0'`, and offline device resync (`show` → `sync_judo_device`) when `EnableOptiSoftRelay` is active.
+- Commands and the salt tank limit use the device type reported by the cloud instead of the configured one. A K SAFE+ (`0x67`) set up as `0x33` was read correctly, but ignored every command.
+- Registers with empty, truncated or non-hex data (`st=OK` without content, typically around 03:00) keep their last usable content. Setting the holiday mode or the micro-leak options afterwards no longer resets the other bits of `792/18`; without any usable register 792 the command is rejected.
+- Invalid data in a single register no longer aborts the poll for all devices.
+- Failed or rejected commands are written to the message log together with their cause.
+- A single failed poll no longer changes the status of gateway and devices. From the third failure in a row (or a rejected login) the outage is logged once, the recovery once.
 - Eliminated `Regeneration = false` fatal error, missing ident warnings, and secret/token leaks in debug logs.
 
 ## [1.3.0] - 2023-02-14

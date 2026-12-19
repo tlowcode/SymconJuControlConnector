@@ -65,10 +65,14 @@ final class SymconRuntime
     /** @var list<array{sender: string, message: string}> */
     public static array $logMessages = [];
 
+    /** @var list<array{id: int, message: string, type: int}> Einträge aus $this->LogMessage() */
+    public static array $moduleLog = [];
+
     public static function reset(int $kernelRunlevel = 10103): void
     {
         self::$systemLanguage = 'en_US';
         self::$logMessages = [];
+        self::$moduleLog = [];
         self::$kernelRunlevel = $kernelRunlevel;
         self::$nextObjectId = 10000;
         self::$instances = [];

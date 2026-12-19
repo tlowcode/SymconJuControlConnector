@@ -41,6 +41,9 @@ class JuControlCloudGateway extends IPSModuleStrict
     private const SCENE_FOLLOWUP_DELAY_MS = 5000;
     private const SEMAPHORE_TIMEOUT_MS = 5000;
 
+    /** Ab so vielen Fehlschlägen in Folge gilt die Cloud als gestört; einzelne Aussetzer sind normal. */
+    private const OUTAGE_FAILURES = 3;
+
     private ?HttpClientInterface $injectedHttpClient = null;
     private ?ClockInterface $injectedClock = null;
 
@@ -71,6 +74,8 @@ class JuControlCloudGateway extends IPSModuleStrict
         $this->SetBuffer('PendingFollowUps', '[]');
         $this->SetBuffer('DeviceStats', '{}');
         $this->SetBuffer('FailureCount', '0');
+        $this->SetBuffer('FailingSince', '0');
+        $this->SetBuffer('OutageLogged', '0');
         $this->SetBuffer('LastLatencyMs', '0');
         $this->SetBuffer('LastSuccessTs', '0');
         $this->SetBuffer('LastError', '');
@@ -941,17 +946,42 @@ class JuControlCloudGateway extends IPSModuleStrict
         if ($previousFailures > 0) {
             $this->broadcastGatewayStatus(true, self::STATUS_ACTIVE, 'Cloud gateway active');
         }
+
+        if ($this->GetBuffer('OutageLogged') === '1') {
+            $minutes = intdiv($this->getClock()->now() - (int) $this->GetBuffer('FailingSince'), 60);
+            $this->SetBuffer('OutageLogged', '0');
+            $this->LogMessage(sprintf('JUDO cloud available again after %d minutes.', $minutes), KL_NOTIFY);
+        }
     }
 
+    /**
+     * Ein einzelner Aussetzer steht nur im Debug: Status, Abrufintervall und Geräte bleiben unverändert.
+     * Eine abgelehnte Anmeldung und ein Gateway, das noch nie Daten hatte, zeigen den Fehler sofort.
+     */
     private function recordFailure(int $statusCode, string $message): void
     {
         $sanitized = SecretSanitizer::sanitizeString($message);
         $failures = ((int) $this->GetBuffer('FailureCount')) + 1;
+        $outageLogged = $this->GetBuffer('OutageLogged') === '1';
 
         $this->SetBuffer('FailureCount', (string) $failures);
         $this->SetBuffer('LastError', $sanitized);
-        $this->SetStatus($statusCode);
         $this->SendDebug('Error', $sanitized, 0);
+        if ($failures === 1 && !$outageLogged) {
+            $this->SetBuffer('FailingSince', (string) $this->getClock()->now());
+        }
+
+        $isOutage = $statusCode === self::STATUS_AUTH_FAILED || $failures >= self::OUTAGE_FAILURES;
+        if ($isOutage && !$outageLogged) {
+            $this->SetBuffer('OutageLogged', '1');
+            $this->LogMessage(sprintf('JUDO cloud not available (%d failed requests in a row): %s', $failures, $sanitized), KL_WARNING);
+        }
+
+        if (!$isOutage && (int) $this->GetBuffer('LastSuccessTs') > 0) {
+            return;
+        }
+
+        $this->SetStatus($statusCode);
 
         $base = $this->getEffectiveRefreshInterval();
         if ($base > 0) {

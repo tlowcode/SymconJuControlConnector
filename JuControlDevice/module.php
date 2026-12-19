@@ -27,6 +27,7 @@ class JuControlDevice extends IPSModuleStrict
     private const PROP_VARIABLE_NAME_LANGUAGE = 'VariableNameLanguage';
 
     private const ATTR_CAPABILITIES = 'KnownCapabilities';
+    private const ATTR_CLOUD_DEVICETYPE = 'CloudDeviceType';
     private const ATTR_NAME_MIGRATION_VERSION = 'VariableNameMigrationVersion';
     private const ATTR_NAME_LANGUAGE_APPLIED = 'VariableNameLanguageApplied';
     private const NAME_MIGRATION_TARGET_VERSION = 3;
@@ -40,6 +41,7 @@ class JuControlDevice extends IPSModuleStrict
 
     private const LEGACY_TIMERS = ['RefreshTimer', 'SleepTimer'];
     private const LEGACY_SERIAL_IDENT = 'deviceSN';
+    private const SALT_STOCK_IDENT = 'setSaltStock';
     private const TRIGGER_IDENTS = ['startBatteryTest', 'startMicroLeakTest'];
 
     public function Create(): void
@@ -52,6 +54,7 @@ class JuControlDevice extends IPSModuleStrict
         $this->RegisterPropertyBoolean(self::PROP_SHOW_DIAGNOSTICS, true);
         $this->RegisterPropertyString(self::PROP_VARIABLE_NAME_LANGUAGE, self::LANGUAGE_AUTO);
         $this->RegisterAttributeString(self::ATTR_CAPABILITIES, '[]');
+        $this->RegisterAttributeString(self::ATTR_CLOUD_DEVICETYPE, '');
         $this->RegisterAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, 0);
         $this->RegisterAttributeString(self::ATTR_NAME_LANGUAGE_APPLIED, '');
 
@@ -244,7 +247,11 @@ class JuControlDevice extends IPSModuleStrict
                 $definition->ident,
                 $this->localizedText($definition->name),
                 $ipsType,
-                PresentationFactory::build($definition, fn (string $text): string => $this->localizedText($text)),
+                PresentationFactory::build(
+                    $definition,
+                    fn (string $text): string => $this->localizedText($text),
+                    $definition->ident === self::SALT_STOCK_IDENT ? $this->saltTankCapacityKg() : null,
+                ),
                 $position,
                 true,
             );
@@ -475,15 +482,17 @@ class JuControlDevice extends IPSModuleStrict
             return;
         }
 
-        if (VariableCatalog::familyKey((string) ($payload['DeviceType'] ?? '')) !== $family) {
+        $cloudDeviceType = trim((string) ($payload['DeviceType'] ?? ''));
+        if (VariableCatalog::familyKey($cloudDeviceType) !== $family) {
             $this->SetStatus(self::STATUS_WRONG_DEVICETYPE);
 
             return;
         }
 
         $capabilities = $this->capabilityList($payload['Capabilities'] ?? []);
-        if ($capabilities !== $this->knownCapabilities()) {
+        if ($capabilities !== $this->knownCapabilities() || $cloudDeviceType !== $this->ReadAttributeString(self::ATTR_CLOUD_DEVICETYPE)) {
             $this->WriteAttributeString(self::ATTR_CAPABILITIES, json_encode($capabilities, JSON_THROW_ON_ERROR));
+            $this->WriteAttributeString(self::ATTR_CLOUD_DEVICETYPE, $cloudDeviceType);
             $this->maintainVariables($family, $this->effectiveCapabilities($capabilities));
         }
 
@@ -571,6 +580,7 @@ class JuControlDevice extends IPSModuleStrict
             $command = ActionMapper::map($ident, $value, $context, $this->saltTankCapacityKg());
         } catch (InvalidArgumentException $exception) {
             $this->SendDebug(__FUNCTION__, $exception->getMessage(), 0);
+            $this->LogMessage(sprintf('Command "%s" not sent: %s', $ident, $exception->getMessage()), KL_WARNING);
 
             return;
         }
@@ -583,14 +593,16 @@ class JuControlDevice extends IPSModuleStrict
 
         $response = $this->sendToParent(DataFlow::encodeToParent(DataFlow::ACTION_EXECUTE_COMMAND, [
             'SerialNumber' => $serial,
-            'DeviceType' => $this->configuredDeviceType(),
+            'DeviceType' => $this->effectiveDeviceType(),
             'Command' => $command['command'],
             'Value' => $command['value'],
             'Context' => $command['context'],
         ]));
 
         if (($response['ok'] ?? false) !== true) {
-            $this->SendDebug(__FUNCTION__, (string) ($response['error'] ?? 'Command failed.'), 0);
+            $error = (string) ($response['error'] ?? 'No response from the gateway.');
+            $this->SendDebug(__FUNCTION__, $error, 0);
+            $this->LogMessage(sprintf('Command "%s" failed: %s', $ident, $error), KL_ERROR);
 
             return;
         }
@@ -744,7 +756,7 @@ class JuControlDevice extends IPSModuleStrict
     {
         $static = array_map(
             static fn ($capability): string => $capability->value,
-            DeviceTypeRegistry::resolve($this->configuredDeviceType())->capabilities,
+            DeviceTypeRegistry::resolve($this->effectiveDeviceType())->capabilities,
         );
 
         return $this->capabilityList(array_merge($static, $dynamicCapabilities ?? $this->knownCapabilities()));
@@ -760,6 +772,21 @@ class JuControlDevice extends IPSModuleStrict
         return trim($this->ReadPropertyString(self::PROP_DEVICETYPE));
     }
 
+    /**
+     * Maßgeblich ist die Gerätekennung, die die Cloud meldet: Eine als 0x33 eingerichtete K SAFE+ (0x67)
+     * wird sonst zwar ausgelesen, beantwortet Kommandos mit dt=0x33 aber leer. Die Property gilt bis zum
+     * ersten Datensatz und wenn sie auf eine andere Gerätefamilie geändert wurde.
+     */
+    private function effectiveDeviceType(): string
+    {
+        $cloudDeviceType = $this->ReadAttributeString(self::ATTR_CLOUD_DEVICETYPE);
+        if ($cloudDeviceType !== '' && VariableCatalog::familyKey($cloudDeviceType) === $this->configuredFamily()) {
+            return $cloudDeviceType;
+        }
+
+        return $this->configuredDeviceType();
+    }
+
     private function configuredFamily(): ?string
     {
         return VariableCatalog::familyKey($this->configuredDeviceType());
@@ -767,6 +794,6 @@ class JuControlDevice extends IPSModuleStrict
 
     private function saltTankCapacityKg(): int
     {
-        return DeviceTypeRegistry::resolve($this->configuredDeviceType())->saltTankCapacityKg;
+        return DeviceTypeRegistry::resolve($this->effectiveDeviceType())->saltTankCapacityKg;
     }
 }

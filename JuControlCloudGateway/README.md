@@ -10,6 +10,7 @@ Zentrales I/O-Gateway-Modul (`type: 1`, Prefix `JCG`) für die Kommunikation mit
 - Lazy-Login für `my-judo.com:8124` (ein Ausfall von Port 8124 beeinträchtigt `i-soft SAFE+`-Geräte nicht)
 - Semaphore-gesicherte Sequenzierung für das OptiSoft-Relay (`i-soft plus`)
 - Zentrales Polling mit exponentiellem Backoff, Per-Seriennummer-Cooldown nach Schreibbefehlen und nicht-blockierenden Follow-Up-Timern
+- Einzelne gescheiterte Abrufe stehen nur im Debug; ab dem dritten Fehlschlag in Folge wechselt der Status, und im Meldungsprotokoll steht eine Warnung, bei Erholung ein Hinweis
 - Separater Statistik-Timer (`get_chart_data`) und täglicher Firmware-Update-Check (`check-update`, nur lesend)
 - Anonymisierter Diagnose-Report im ausklappbaren Diagnose-Panel (ohne Passwörter/Tokens)
 
@@ -40,6 +41,7 @@ Central I/O gateway module (`type: 1`, prefix `JCG`) for communicating with the 
 - Lazy login for `my-judo.com:8124` (port 8124 outages do not affect `i-soft SAFE+` devices)
 - Semaphore-protected sequencing for the OptiSoft relay (`i-soft plus`)
 - Central polling with exponential backoff, per-serial command cooldown, and non-blocking follow-up timers
+- Single failed polls only appear in the debug output; from the third failure in a row the status changes and the message log shows one warning, followed by one notice on recovery
 - Separate statistics timer (`get_chart_data`) and daily read-only firmware update check (`check-update`)
 - Anonymized diagnostic report in the Diagnostics expansion panel (no passwords/tokens)
 

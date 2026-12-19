@@ -22,6 +22,15 @@ if (!defined('IM_CONNECT')) {
 if (!defined('IM_DISCONNECT')) {
     define('IM_DISCONNECT', 10508);
 }
+if (!defined('KL_NOTIFY')) {
+    define('KL_NOTIFY', 10203);
+}
+if (!defined('KL_WARNING')) {
+    define('KL_WARNING', 10204);
+}
+if (!defined('KL_ERROR')) {
+    define('KL_ERROR', 10205);
+}
 if (!defined('IS_ACTIVE')) {
     define('IS_ACTIVE', 102);
 }
@@ -374,6 +383,13 @@ if (!class_exists('IPSModuleStrict')) {
         protected function SetBuffer(string $Name, string $Data): void
         {
             SymconRuntime::$buffers[$this->InstanceID][$Name] = $Data;
+        }
+
+        protected function LogMessage(string $Message, int $Type): bool
+        {
+            SymconRuntime::$moduleLog[] = ['id' => $this->InstanceID, 'message' => $Message, 'type' => $Type];
+
+            return true;
         }
 
         protected function GetBuffer(string $Name): string

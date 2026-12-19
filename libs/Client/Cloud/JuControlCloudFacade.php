@@ -520,6 +520,9 @@ final class JuControlCloudFacade
             case 'set_holiday_mode':
                 $mode = HolidayMode::from((int) $value);
                 $byte18 = $this->resolveCurrentByte18($serialNumber, $context);
+                if ($byte18 === null) {
+                    return self::leakageRegisterUnknown();
+                }
                 $hex = ISoftSafeCodec::encodeHolidayModeRmw($byte18, $mode);
                 $this->withKnmAuth(fn (): array => $this->euClient->writeData($serialNumber, $deviceType, $da, 77, $hex));
 
@@ -595,6 +598,9 @@ final class JuControlCloudFacade
                     return CommandResult::failure('invalid_argument', 'Expected auto and closeOnLeak booleans.');
                 }
                 $byte18 = $this->resolveCurrentByte18($serialNumber, $context);
+                if ($byte18 === null) {
+                    return self::leakageRegisterUnknown();
+                }
                 $this->withKnmAuth(fn (): array => $this->euClient->writeMicroLeakConfig(
                     $serialNumber,
                     $deviceType,
@@ -777,10 +783,18 @@ final class JuControlCloudFacade
         });
     }
 
+    private static function leakageRegisterUnknown(): CommandResult
+    {
+        return CommandResult::failure('register_unknown', 'No complete leakage protection data (register 792) received yet.');
+    }
+
     /**
+     * Returns null while register 792 is unknown: writing 792/18 from an assumed 0 would reset
+     * the micro-leakage and holiday bits that are not part of the command.
+     *
      * @param array<string, mixed> $context
      */
-    private function resolveCurrentByte18(string $serialNumber, array $context): int
+    private function resolveCurrentByte18(string $serialNumber, array $context): ?int
     {
         if (isset($context['currentByte18']) && is_numeric($context['currentByte18'])) {
             return ((int) $context['currentByte18']) & 0xFF;
@@ -794,7 +808,7 @@ final class JuControlCloudFacade
             }
         }
 
-        return 0;
+        return null;
     }
 
     private function log(string $topic, string $message): void
