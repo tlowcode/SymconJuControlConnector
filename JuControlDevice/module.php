@@ -27,19 +27,19 @@ class JuControlDevice extends IPSModuleStrict
     private const PROP_VARIABLE_NAME_LANGUAGE = 'VariableNameLanguage';
 
     private const ATTR_CAPABILITIES = 'KnownCapabilities';
-    private const ATTR_NAME_MIGRATION_VERSION = 'VariableNameMigrationVersion';
-    private const ATTR_NAME_LANGUAGE_APPLIED = 'VariableNameLanguageApplied';
-    private const NAME_MIGRATION_TARGET_VERSION = 3;
+    private const ATTR_CLOUD_DEVICETYPE = 'CloudDeviceType';
+    private const ATTR_CLOUD_DEVICETYPE_SERIAL = 'CloudDeviceTypeSerial';
+    private const ATTR_HIDDEN_BY_MODULE = 'HiddenByModule';
 
     private const LANGUAGE_AUTO = 'auto';
     private const LANGUAGE_GERMAN = 'de';
     private const LANGUAGE_ENGLISH = 'en';
-    private const LOG_SENDER = 'JuControlDevice';
     private const LOG_SAMPLE_NAMES = ['Water stop', 'Desired water hardness', 'Salt storage'];
     private const LOG_LIST_LIMIT = 10;
 
     private const LEGACY_TIMERS = ['RefreshTimer', 'SleepTimer'];
     private const LEGACY_SERIAL_IDENT = 'deviceSN';
+    private const SALT_STOCK_IDENT = 'setSaltStock';
     private const TRIGGER_IDENTS = ['startBatteryTest', 'startMicroLeakTest'];
 
     public function Create(): void
@@ -52,8 +52,9 @@ class JuControlDevice extends IPSModuleStrict
         $this->RegisterPropertyBoolean(self::PROP_SHOW_DIAGNOSTICS, true);
         $this->RegisterPropertyString(self::PROP_VARIABLE_NAME_LANGUAGE, self::LANGUAGE_AUTO);
         $this->RegisterAttributeString(self::ATTR_CAPABILITIES, '[]');
-        $this->RegisterAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, 0);
-        $this->RegisterAttributeString(self::ATTR_NAME_LANGUAGE_APPLIED, '');
+        $this->RegisterAttributeString(self::ATTR_CLOUD_DEVICETYPE, '');
+        $this->RegisterAttributeString(self::ATTR_CLOUD_DEVICETYPE_SERIAL, '');
+        $this->RegisterAttributeString(self::ATTR_HIDDEN_BY_MODULE, '');
 
         $this->RegisterMessage(0, IPS_KERNELMESSAGE);
     }
@@ -95,8 +96,6 @@ class JuControlDevice extends IPSModuleStrict
         }
 
         $this->maintainVariables($family, $this->effectiveCapabilities());
-
-        $this->migrateVariableNamesIfNeeded();
 
         if (!$this->HasActiveParent()) {
             $this->SetStatus(self::STATUS_NO_GATEWAY);
@@ -165,7 +164,7 @@ class JuControlDevice extends IPSModuleStrict
                 return;
 
             case 'ResetVariableNames':
-                $this->logNames(sprintf('RequestAction ResetVariableNames received (overwriteCustom=%s)', $this->yesNo((bool) $Value)));
+                $this->debugNames(sprintf('RequestAction ResetVariableNames received (overwriteCustom=%s)', $this->yesNo((bool) $Value)));
                 $updated = $this->applyVariableNames((bool) $Value, 'button');
                 $this->UpdateFormField(
                     'ActionResultLabel',
@@ -211,6 +210,8 @@ class JuControlDevice extends IPSModuleStrict
 
     private function maintainVariables(string $family, array $capabilities): void
     {
+        $this->adoptVariablesHiddenByEarlierVersions($family);
+
         foreach (VariableCatalog::forFamily($family) as $position => $definition) {
             if ($definition->requires !== null && !in_array($definition->requires, $capabilities, true)) {
                 continue;
@@ -224,7 +225,7 @@ class JuControlDevice extends IPSModuleStrict
                     continue;
                 }
                 if (IPS_HasChildren($existingId)) {
-                    IPS_SetHidden($existingId, true);
+                    $this->hideVariable($definition->ident, $existingId);
                     $this->DisableAction($definition->ident);
                     $this->SendDebug(
                         __FUNCTION__,
@@ -244,15 +245,16 @@ class JuControlDevice extends IPSModuleStrict
                 $definition->ident,
                 $this->localizedText($definition->name),
                 $ipsType,
-                PresentationFactory::build($definition, fn (string $text): string => $this->localizedText($text)),
+                PresentationFactory::build(
+                    $definition,
+                    fn (string $text): string => $this->localizedText($text),
+                    $definition->ident === self::SALT_STOCK_IDENT ? $this->saltTankCapacityKg() : null,
+                ),
                 $position,
                 true,
             );
 
-            $varId = $this->findObjectIdByIdent($definition->ident);
-            if ($varId !== false) {
-                IPS_SetHidden($varId, false);
-            }
+            $this->unhideVariable($definition->ident);
 
             if (in_array($family, $definition->actionFamilies, true)) {
                 $this->EnableAction($definition->ident);
@@ -262,29 +264,74 @@ class JuControlDevice extends IPSModuleStrict
         }
     }
 
-    private function migrateVariableNamesIfNeeded(): void
+    /**
+     * Merkt sich, was das Modul selbst ausblendet: Die Sichtbarkeit gehört dem Anwender, seine
+     * ausgeblendeten Variablen dürfen beim Speichern der Instanz nicht wieder auftauchen.
+     */
+    private function hideVariable(string $ident, int $variableId): void
     {
-        $storedVersion = $this->ReadAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION);
-        $appliedLanguage = $this->ReadAttributeString(self::ATTR_NAME_LANGUAGE_APPLIED);
-        $language = $this->variableNameLanguage();
-
-        if ($storedVersion >= self::NAME_MIGRATION_TARGET_VERSION && $appliedLanguage === $language) {
+        if (IPS_GetObject($variableId)['ObjectIsHidden']) {
             return;
         }
 
-        $this->logNames(sprintf(
-            'Name migration: storedVersion=%d target=%d appliedLanguage=%s effectiveLanguage=%s -> running reset',
-            $storedVersion,
-            self::NAME_MIGRATION_TARGET_VERSION,
-            $appliedLanguage === '' ? '-' : $appliedLanguage,
-            $language,
-        ));
-
-        $this->applyVariableNames(false, 'migration');
-        $this->WriteAttributeInteger(self::ATTR_NAME_MIGRATION_VERSION, self::NAME_MIGRATION_TARGET_VERSION);
-        $this->WriteAttributeString(self::ATTR_NAME_LANGUAGE_APPLIED, $language);
+        IPS_SetHidden($variableId, true);
+        $this->writeHiddenByModule([...$this->hiddenByModule(), $ident]);
     }
 
+    /**
+     * Frühere 2.0-Stände blendeten Variablen abgeschalteter Gruppen aus, ohne es sich zu merken.
+     */
+    private function adoptVariablesHiddenByEarlierVersions(string $family): void
+    {
+        if ($this->ReadAttributeString(self::ATTR_HIDDEN_BY_MODULE) !== '') {
+            return;
+        }
+
+        $hidden = [];
+        foreach (VariableCatalog::forFamily($family) as $definition) {
+            $variableId = $this->isGroupVisible($definition->group) ? false : $this->findObjectIdByIdent($definition->ident);
+            if ($variableId !== false && IPS_GetObject($variableId)['ObjectIsHidden']) {
+                $hidden[] = $definition->ident;
+            }
+        }
+        $this->writeHiddenByModule($hidden);
+    }
+
+    private function unhideVariable(string $ident): void
+    {
+        $hidden = $this->hiddenByModule();
+        if (!in_array($ident, $hidden, true)) {
+            return;
+        }
+
+        $variableId = $this->findObjectIdByIdent($ident);
+        if ($variableId !== false) {
+            IPS_SetHidden($variableId, false);
+        }
+        $this->writeHiddenByModule(array_diff($hidden, [$ident]));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function hiddenByModule(): array
+    {
+        $decoded = json_decode($this->ReadAttributeString(self::ATTR_HIDDEN_BY_MODULE), true);
+
+        return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+    }
+
+    /**
+     * @param array<int, string> $idents
+     */
+    private function writeHiddenByModule(array $idents): void
+    {
+        $this->WriteAttributeString(self::ATTR_HIDDEN_BY_MODULE, json_encode(array_values(array_unique($idents)), JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Nur auf Wunsch des Anwenders (Button oder JCD_ResetVariableNames): Nach dem Anlegen gehört ihm der Name.
+     */
     private function applyVariableNames(bool $overwriteCustomNames, string $trigger): int
     {
         $setting = $this->ReadPropertyString(self::PROP_VARIABLE_NAME_LANGUAGE);
@@ -292,7 +339,7 @@ class JuControlDevice extends IPSModuleStrict
         $language = $this->variableNameLanguage();
         $german = self::germanTranslations();
 
-        $this->logNames(sprintf(
+        $this->debugNames(sprintf(
             'ResetVariableNames trigger=%s overwriteCustom=%s systemLanguage=%s setting=%s effectiveLanguage=%s localeDe=%d keys',
             $trigger,
             $this->yesNo($overwriteCustomNames),
@@ -301,12 +348,12 @@ class JuControlDevice extends IPSModuleStrict
             $language,
             count($german),
         ));
-        $this->logNames('Translate() samples: ' . implode(', ', array_map(
+        $this->debugNames('Translate() samples: ' . implode(', ', array_map(
             fn (string $name): string => sprintf("'%s' => '%s' (locale.json de: '%s', used: '%s')", $name, $this->Translate($name), $german[$name] ?? '-', $this->localizedText($name)),
             self::LOG_SAMPLE_NAMES,
         )));
         if ($language === self::LANGUAGE_ENGLISH && $setting === self::LANGUAGE_AUTO) {
-            $this->logNames(sprintf(
+            $this->debugNames(sprintf(
                 "Effective language is English: Translate() follows the operating system language of the Symcon server ('%s'), not the console language. Set \"Variable name language\" to German in the instance configuration.",
                 $systemLanguage,
             ));
@@ -314,7 +361,7 @@ class JuControlDevice extends IPSModuleStrict
 
         $family = $this->configuredFamily();
         if ($family === null) {
-            $this->logNames(sprintf("No device family for DeviceType '%s' -> nothing renamed", $this->configuredDeviceType()));
+            $this->debugNames(sprintf("No device family for DeviceType '%s' -> nothing renamed", $this->configuredDeviceType()));
 
             return 0;
         }
@@ -352,7 +399,7 @@ class JuControlDevice extends IPSModuleStrict
             $renamed[] = sprintf("%s '%s' -> '%s'", $definition->ident, $currentName, $targetName);
         }
 
-        $this->logNames(sprintf(
+        $this->debugNames(sprintf(
             'Result family=%s definitions=%d found=%d renamed=%d alreadyCorrect=%d customKept=%d missingIdent=%d',
             $family,
             count($definitions),
@@ -364,7 +411,7 @@ class JuControlDevice extends IPSModuleStrict
         ));
         foreach (['Renamed' => $renamed, 'Kept as custom name (not a known default name)' => $customKept, 'Ident not found (variable not created)' => $missing] as $label => $entries) {
             if ($entries !== []) {
-                $this->logNames($label . ': ' . $this->limitedList($entries));
+                $this->debugNames($label . ': ' . $this->limitedList($entries));
             }
         }
 
@@ -423,9 +470,8 @@ class JuControlDevice extends IPSModuleStrict
         return function_exists('IPS_GetSystemLanguage') ? (string) IPS_GetSystemLanguage() : '';
     }
 
-    private function logNames(string $message): void
+    private function debugNames(string $message): void
     {
-        IPS_LogMessage(self::LOG_SENDER, sprintf('#%d %s', $this->InstanceID, $message));
         $this->SendDebug('VariableNames', $message, 0);
     }
 
@@ -475,15 +521,18 @@ class JuControlDevice extends IPSModuleStrict
             return;
         }
 
-        if (VariableCatalog::familyKey((string) ($payload['DeviceType'] ?? '')) !== $family) {
+        $cloudDeviceType = trim((string) ($payload['DeviceType'] ?? ''));
+        if (VariableCatalog::familyKey($cloudDeviceType) !== $family) {
             $this->SetStatus(self::STATUS_WRONG_DEVICETYPE);
 
             return;
         }
 
         $capabilities = $this->capabilityList($payload['Capabilities'] ?? []);
-        if ($capabilities !== $this->knownCapabilities()) {
+        if ($capabilities !== $this->knownCapabilities() || $cloudDeviceType !== $this->cloudDeviceType()) {
             $this->WriteAttributeString(self::ATTR_CAPABILITIES, json_encode($capabilities, JSON_THROW_ON_ERROR));
+            $this->WriteAttributeString(self::ATTR_CLOUD_DEVICETYPE, $cloudDeviceType);
+            $this->WriteAttributeString(self::ATTR_CLOUD_DEVICETYPE_SERIAL, $this->serialNumber());
             $this->maintainVariables($family, $this->effectiveCapabilities($capabilities));
         }
 
@@ -571,6 +620,7 @@ class JuControlDevice extends IPSModuleStrict
             $command = ActionMapper::map($ident, $value, $context, $this->saltTankCapacityKg());
         } catch (InvalidArgumentException $exception) {
             $this->SendDebug(__FUNCTION__, $exception->getMessage(), 0);
+            $this->LogMessage(sprintf('Command "%s" not sent: %s', $ident, $exception->getMessage()), KL_WARNING);
 
             return;
         }
@@ -583,14 +633,16 @@ class JuControlDevice extends IPSModuleStrict
 
         $response = $this->sendToParent(DataFlow::encodeToParent(DataFlow::ACTION_EXECUTE_COMMAND, [
             'SerialNumber' => $serial,
-            'DeviceType' => $this->configuredDeviceType(),
+            'DeviceType' => $this->effectiveDeviceType(),
             'Command' => $command['command'],
             'Value' => $command['value'],
             'Context' => $command['context'],
         ]));
 
         if (($response['ok'] ?? false) !== true) {
-            $this->SendDebug(__FUNCTION__, (string) ($response['error'] ?? 'Command failed.'), 0);
+            $error = (string) ($response['error'] ?? 'No response from the gateway.');
+            $this->SendDebug(__FUNCTION__, $error, 0);
+            $this->LogMessage(sprintf('Command "%s" failed: %s', $ident, $error), KL_ERROR);
 
             return;
         }
@@ -744,7 +796,7 @@ class JuControlDevice extends IPSModuleStrict
     {
         $static = array_map(
             static fn ($capability): string => $capability->value,
-            DeviceTypeRegistry::resolve($this->configuredDeviceType())->capabilities,
+            DeviceTypeRegistry::resolve($this->effectiveDeviceType())->capabilities,
         );
 
         return $this->capabilityList(array_merge($static, $dynamicCapabilities ?? $this->knownCapabilities()));
@@ -760,6 +812,33 @@ class JuControlDevice extends IPSModuleStrict
         return trim($this->ReadPropertyString(self::PROP_DEVICETYPE));
     }
 
+    /**
+     * Maßgeblich ist die Gerätekennung, die die Cloud meldet: Eine als 0x33 eingerichtete K SAFE+ (0x67)
+     * wird sonst zwar ausgelesen, beantwortet Kommandos mit dt=0x33 aber leer. Die Property gilt bis zum
+     * ersten Datensatz der eingestellten Seriennummer und wenn sie auf eine andere Gerätefamilie geändert wurde.
+     */
+    private function effectiveDeviceType(): string
+    {
+        $cloudDeviceType = $this->cloudDeviceType();
+        if ($cloudDeviceType !== '' && VariableCatalog::familyKey($cloudDeviceType) === $this->configuredFamily()) {
+            return $cloudDeviceType;
+        }
+
+        return $this->configuredDeviceType();
+    }
+
+    /**
+     * Leer, solange die Cloud zur eingestellten Seriennummer noch keine Kennung gemeldet hat.
+     */
+    private function cloudDeviceType(): string
+    {
+        if ($this->ReadAttributeString(self::ATTR_CLOUD_DEVICETYPE_SERIAL) !== $this->serialNumber()) {
+            return '';
+        }
+
+        return $this->ReadAttributeString(self::ATTR_CLOUD_DEVICETYPE);
+    }
+
     private function configuredFamily(): ?string
     {
         return VariableCatalog::familyKey($this->configuredDeviceType());
@@ -767,6 +846,6 @@ class JuControlDevice extends IPSModuleStrict
 
     private function saltTankCapacityKg(): int
     {
-        return DeviceTypeRegistry::resolve($this->configuredDeviceType())->saltTankCapacityKg;
+        return DeviceTypeRegistry::resolve($this->effectiveDeviceType())->saltTankCapacityKg;
     }
 }

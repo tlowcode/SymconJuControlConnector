@@ -52,6 +52,25 @@ final class CurlHttpClientTest extends TestCase
         $this->assertSame($body, $parsedBody);
     }
 
+    /**
+     * Die Meldung landet im Meldungsprotokoll, deshalb darf sie weder Konto noch Seriennummer enthalten.
+     */
+    public function testNetworkErrorMessageContainsNoAccountData(): void
+    {
+        $client = new CurlHttpClient(defaultTimeout: 2, defaultConnectTimeout: 1);
+
+        try {
+            $client->send(HttpRequest::get('http://127.0.0.1:9/interface/?user=alice%40example.com&serial_number=12345678&nohash=secret123'));
+            $this->fail('Expected HttpException was not thrown.');
+        } catch (HttpException $e) {
+            $this->assertGreaterThan(0, $e->curlErrno);
+            $this->assertStringStartsWith(sprintf('HTTP request failed (http://127.0.0.1:9/interface/): [%d] ', $e->curlErrno), $e->getMessage());
+            $this->assertStringNotContainsString('alice', $e->getMessage());
+            $this->assertStringNotContainsString('12345678', $e->getMessage());
+            $this->assertStringNotContainsString('secret123', $e->getMessage());
+        }
+    }
+
     public function testSendThrowsSanitizedHttpExceptionOnInvalidUrl(): void
     {
         $client = new CurlHttpClient(defaultTimeout: 2, defaultConnectTimeout: 1);

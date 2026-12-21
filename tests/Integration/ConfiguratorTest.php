@@ -216,6 +216,57 @@ final class ConfiguratorTest extends TestCase
         $this->assertArrayNotHasKey('create', $values[4]);
     }
 
+    public function testExistingInstancesOfTheGatewayAreListedEvenIfTheCloudDoesNotReportThem(): void
+    {
+        $gateway = $this->registerGateway(self::GATEWAY_A);
+        $this->registerGateway(self::GATEWAY_B);
+        $this->registerDevice(201, self::GATEWAY_A, '10000001', '0x33');
+        $this->registerDevice(202, self::GATEWAY_A, '19999999', '0x67');
+        $this->registerDevice(203, self::GATEWAY_A, '', '0x33');
+        $this->registerDevice(204, self::GATEWAY_A, '10000001', '0x33');
+        $this->registerDevice(205, self::GATEWAY_B, '18888888', '0x33');
+        SymconRuntime::$instanceNames[202] = 'Alte Anlage';
+        $gateway->responses[DataFlow::ACTION_GET_DEVICES] = [
+            'ok' => true,
+            'devices' => [$this->safeDevice('10000001')],
+            'error' => null,
+        ];
+
+        $values = $this->formValues($this->createConfigurator(self::GATEWAY_A));
+
+        // Gemeldetes Gerät, dann 202 (nicht gemeldet), 203 (ohne Nummer), 204 (doppelt); 205 hängt an einem anderen Gateway
+        $this->assertSame([201, 202, 203, 204], array_column($values, 'instanceID'));
+        $this->assertArrayHasKey('create', $values[0]);
+        $this->assertSame([
+            'Name' => 'Alte Anlage',
+            'SerialNumber' => '19999999',
+            'DeviceType' => 'i-soft K SAFE+ (0x67)',
+            'Family' => 'i-soft K SAFE+',
+            'Status' => 'Not reported by the cloud',
+            'Transport' => 'Cloud',
+            'instanceID' => 202,
+        ], $values[1]);
+        $this->assertSame('Serial number is missing', $values[2]['Status']);
+        $this->assertSame('Duplicate serial number', $values[3]['Status']);
+    }
+
+    public function testExistingInstancesAreListedWhileTheCloudOrTheGatewayIsNotAvailable(): void
+    {
+        $gateway = $this->registerGateway(self::GATEWAY_A);
+        $this->registerDevice(201, self::GATEWAY_A, '10000001', '0x33');
+        $gateway->responses[DataFlow::ACTION_GET_DEVICES] = ['ok' => false, 'devices' => [], 'error' => 'HTTP 503'];
+        $configurator = $this->createConfigurator(self::GATEWAY_A);
+
+        $values = $this->formValues($configurator);
+        $this->assertSame([201], array_column($values, 'instanceID'));
+        $this->assertSame('Unknown', $values[0]['Status']);
+
+        SymconRuntime::$instanceStatus[self::GATEWAY_A] = 104;
+        $values = $this->formValues($configurator);
+        $this->assertSame([201], array_column($values, 'instanceID'));
+        $this->assertSame('Unknown', $values[0]['Status']);
+    }
+
     public function testReloadActionForcesRefreshAndUpdatesFormFields(): void
     {
         $gateway = $this->registerGateway(self::GATEWAY_A);
@@ -253,6 +304,32 @@ final class ConfiguratorTest extends TestCase
         $this->assertCount(1, $decoded);
         $this->assertSame('10000010', $decoded[0]['SerialNumber']);
         $this->assertSame('Cloud', $decoded[0]['Transport']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function safeDevice(string $serial): array
+    {
+        return [
+            'serialNumber' => $serial,
+            'deviceType' => '0x33',
+            'deviceName' => 'i-soft safe',
+            'family' => 'softener_safe',
+            'transport' => TransportType::CloudKnm->value,
+            'online' => true,
+            'supported' => true,
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function formValues(JuControlConfigurator $configurator): array
+    {
+        $form = json_decode($configurator->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+
+        return $this->findAction($form, 'DevicesConfigurator')['values'];
     }
 
     private function registerGateway(int $id): FakeCloudGateway

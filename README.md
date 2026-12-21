@@ -1,6 +1,6 @@
 # SymconJuControlConnector (v2.0)
 
-IP-Symcon-Modulbibliothek (`>= 8.2`, PHP `8.3`–`8.5`) zur Anbindung von JUDO-Wasserenthärtungsanlagen über die JUDO JuControl Cloud (`myjudo.eu` / `my-judo.com:8124`).
+Symcon-Modulbibliothek (`>= 9.0`, PHP `8.3`–`8.5`) zur Anbindung von JUDO-Wasserenthärtungsanlagen über die JUDO JuControl Cloud (`myjudo.eu` / `my-judo.com:8124`).
 
 > **Upgrade von v1.x?** Bitte unbedingt die [Migrationsanleitung (MIGRATION.md)](MIGRATION.md) lesen. Bestehende `JuControlDevice`-Instanzen und Archiv-Historien bleiben erhalten.
 > **Lokale JUDO REST-API:** Geplant für eine spätere Version (`v2.1+`), sobald verifizierte Hardware-Mitschnitte vorliegen. v2.0 ist ein reines Cloud-Release.
@@ -31,7 +31,7 @@ IP-Symcon-Modulbibliothek (`>= 8.2`, PHP `8.3`–`8.5`) zur Anbindung von JUDO-W
 
 ## Included Modules (English)
 
-IP-Symcon module library (`>= 8.2`, PHP `8.3`–`8.5`) for JUDO water softeners via the JUDO JuControl Cloud (`myjudo.eu` / `my-judo.com:8124`).
+Symcon module library (`>= 9.0`, PHP `8.3`–`8.5`) for JUDO water softeners via the JUDO JuControl Cloud (`myjudo.eu` / `my-judo.com:8124`).
 
 > **Upgrading from v1.x?** Please read [MIGRATION.md](MIGRATION.md). Existing `JuControlDevice` instances, variable IDs, and archive histories are preserved.
 > **Local JUDO REST API:** Planned for a future release (`v2.1+`) once verified hardware captures are available. v2.0 is a Cloud-only release.

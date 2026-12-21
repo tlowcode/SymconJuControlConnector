@@ -260,7 +260,7 @@ final class ISoftSafeCodecTest extends TestCase
         $this->assertSame(30, $first->get('remainingTime'));
         $this->assertSame(88725, $first->get('totalWater'));
 
-        // Partial update without register 8 must retain totalWater via previousRegisters
+        // Partial update without register 8 keeps the raw register, but does not report its old value as current
         $second = $codec->decode([
             'serialnumber' => '11112222',
             'status' => 'online',
@@ -272,7 +272,8 @@ final class ISoftSafeCodecTest extends TestCase
             ]],
         ], $first->rawRegisters, $now + 60);
 
-        $this->assertSame(88725, $second->get('totalWater'));
+        $this->assertNull($second->get('totalWater'));
+        $this->assertSame(['data' => '955A0100'], $second->rawRegisters['8'] ?? null);
     }
 
     public function testDefensiveParsingHandlesMissingAndMalformedRegisters(): void

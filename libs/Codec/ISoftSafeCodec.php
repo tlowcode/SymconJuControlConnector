@@ -18,8 +18,34 @@ final class ISoftSafeCodec
     private const LEAKAGE_REASON_CODES = [13, 14, 21, 22, 23, 24];
 
     /**
+     * Minimum number of data bytes the decoder needs per register. The cloud regularly reports
+     * `st=OK` with an empty or truncated data field (typically around 03:00 at night).
+     *
+     * @var array<int, int>
+     */
+    private const MIN_REGISTER_BYTES = [
+        1 => 3,
+        2 => 2,
+        3 => 4,
+        5 => 4,
+        6 => 4,
+        7 => 4,
+        8 => 4,
+        9 => 4,
+        10 => 1,
+        12 => 1,
+        93 => 5,
+        94 => 4,
+        790 => 27,
+        791 => 32,
+        792 => 20,
+    ];
+
+    /**
      * Decodes a single device entry from myjudo.eu `get device data`.
-     * Supports partial register updates by merging with $previousRegisters.
+     * Registers without usable content keep their previous content in DeviceState::$rawRegisters, so that a
+     * read-modify-write on register 792 never starts from a lost value. Their values are not reported:
+     * the previous content may be older than the last command.
      *
      * @param array<string, mixed> $deviceObject
      * @param array<string, mixed>|null $previousRegisters
@@ -43,7 +69,12 @@ final class ISoftSafeCodec
         $typeDef = DeviceTypeRegistry::resolve($deviceType);
 
         $incomingRegisters = is_array($dataContainer['data'] ?? null) ? $dataContainer['data'] : [];
-        $registers = $this->mergeRegisters($previousRegisters ?? [], $incomingRegisters);
+        $usableRegisters = array_filter(
+            $incomingRegisters,
+            static fn (mixed $entry, int|string $key): bool => $entry !== null && self::isUsableRegister($key, $entry),
+            ARRAY_FILTER_USE_BOTH,
+        );
+        $registers = array_replace($previousRegisters ?? [], $usableRegisters);
 
         $values = [
             'deviceState' => $statusStr,
@@ -52,27 +83,18 @@ final class ISoftSafeCodec
             'ccuVersion' => is_string($dataContainer['sv'] ?? null) ? $dataContainer['sv'] : '',
         ];
 
-        $this->decodeRegister1($registers, $values);
-        $this->decodeRegister2($registers, $values);
-        $this->decodeRegister3($registers, $values);
-        $this->decodeRegister5($registers, $values);
-        $this->decodeRegister6($registers, $values);
-        $this->decodeRegister7($registers, $values, $timestamp);
-        $this->decodeRegister8($registers, $values);
-        $this->decodeRegister9($registers, $values);
-        $this->decodeRegister10($registers, $values);
-        $this->decodeRegister12($registers, $values);
-        $this->decodeRegister93($registers, $values);
-        $this->decodeRegister94($registers, $values, $typeDef->saltTankCapacityKg);
-        $this->decodeRegister790($registers, $values);
-        $this->decodeRegister791($registers, $values);
-        $this->decodeRegister792($registers, $values);
+        $registerValues = $this->decodeRegisters($registers, $timestamp, $typeDef->saltTankCapacityKg);
+        $values += array_intersect_key(
+            $registerValues,
+            $this->decodeRegisters($usableRegisters, $timestamp, $typeDef->saltTankCapacityKg),
+        );
+
         $this->decodeMetadata($registers, $deviceObject, $values);
         $this->decodeWaterScenes($deviceObject, $values, $timestamp);
         $this->decodeErrors($deviceObject, $values);
 
         $capabilities = $typeDef->capabilities;
-        if (($values['hasEmergencySupply'] ?? false) === true) {
+        if (($registerValues['hasEmergencySupply'] ?? false) === true) {
             if (!in_array(DeviceCapability::EmergencySupply, $capabilities, true)) {
                 $capabilities[] = DeviceCapability::EmergencySupply;
             }
@@ -80,7 +102,7 @@ final class ISoftSafeCodec
                 $capabilities[] = DeviceCapability::BatteryTest;
             }
         }
-        if (($values['isModel2019'] ?? false) === true && !in_array(DeviceCapability::MicroLeakTest, $capabilities, true)) {
+        if (($registerValues['isModel2019'] ?? false) === true && !in_array(DeviceCapability::MicroLeakTest, $capabilities, true)) {
             $capabilities[] = DeviceCapability::MicroLeakTest;
         }
 
@@ -94,6 +116,32 @@ final class ISoftSafeCodec
             values: $values,
             rawRegisters: $registers,
         );
+    }
+
+    /**
+     * @param array<string, mixed> $registers
+     * @return array<string, mixed>
+     */
+    private function decodeRegisters(array $registers, int $timestamp, int $saltTankCapacityKg): array
+    {
+        $values = [];
+        $this->decodeRegister1($registers, $values);
+        $this->decodeRegister2($registers, $values);
+        $this->decodeRegister3($registers, $values);
+        $this->decodeRegister5($registers, $values);
+        $this->decodeRegister6($registers, $values);
+        $this->decodeRegister7($registers, $values, $timestamp);
+        $this->decodeRegister8($registers, $values);
+        $this->decodeRegister9($registers, $values);
+        $this->decodeRegister10($registers, $values);
+        $this->decodeRegister12($registers, $values);
+        $this->decodeRegister93($registers, $values);
+        $this->decodeRegister94($registers, $values, $saltTankCapacityKg);
+        $this->decodeRegister790($registers, $values);
+        $this->decodeRegister791($registers, $values);
+        $this->decodeRegister792($registers, $values);
+
+        return $values;
     }
 
     /**
@@ -184,22 +232,16 @@ final class ISoftSafeCodec
         return [(string) $startValue, ''];
     }
 
-    /**
-     * @param array<string, mixed> $previous
-     * @param array<string, mixed> $incoming
-     * @return array<string, mixed>
-     */
-    private function mergeRegisters(array $previous, array $incoming): array
+    private static function isUsableRegister(int|string $key, mixed $entry): bool
     {
-        $merged = $previous;
-        foreach ($incoming as $key => $entry) {
-            if ($entry === null) {
-                continue;
-            }
-            $merged[(string) $key] = $entry;
+        $minBytes = self::MIN_REGISTER_BYTES[$key] ?? null;
+        if ($minBytes === null) {
+            return true;
         }
 
-        return $merged;
+        return is_array($entry)
+            && is_string($entry['data'] ?? null)
+            && count(BinaryHelper::hexToBytes($entry['data'])) >= $minBytes;
     }
 
     /**

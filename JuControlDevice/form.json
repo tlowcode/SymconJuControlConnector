@@ -4,7 +4,7 @@
             "name": "MigrationBanner",
             "type": "Label",
             "caption": "",
-            "color": "0xFF8C00"
+            "color": 16747520
         },
         {
             "name": "SerialNumber",
@@ -45,6 +45,10 @@
                 { "caption": "German", "value": "de" },
                 { "caption": "English", "value": "en" }
             ]
+        },
+        {
+            "type": "Label",
+            "caption": "Existing variables are only renamed with the button \"Reset variable names\"."
         }
     ],
     "actions": [

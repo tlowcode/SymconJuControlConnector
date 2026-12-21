@@ -10,9 +10,10 @@ final class PresentationFactory
 {
     /**
      * @param Closure(string): string $translate
+     * @param int|null $max Device-specific maximum, overrides the maximum of the definition
      * @return array<string, mixed>
      */
-    public static function build(VariableDefinition $definition, Closure $translate): array
+    public static function build(VariableDefinition $definition, Closure $translate, ?int $max = null): array
     {
         return match ($definition->presentation) {
             VariableCatalog::PRESENTATION_SWITCH => [
@@ -21,7 +22,7 @@ final class PresentationFactory
             VariableCatalog::PRESENTATION_SLIDER => [
                 'PRESENTATION' => VARIABLE_PRESENTATION_SLIDER,
                 'MIN' => $definition->min,
-                'MAX' => $definition->max,
+                'MAX' => $max ?? $definition->max,
                 'STEP_SIZE' => $definition->step,
                 'SUFFIX' => self::suffix($definition->suffix, $translate),
             ],
