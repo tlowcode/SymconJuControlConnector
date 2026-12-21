@@ -17,7 +17,8 @@ All notable changes to `SymconJuControlConnector` are documented in this file.
   - IP-Symcon 8.x Variable Presentations replacing legacy global `JCD.*` profiles while preserving all 42 v1.3 variable idents, types, object IDs, and archive histories.
   - **„Variablennamen neu setzen“** button renames variables with known default names (protecting custom user names by default). The module never renames existing variables on its own.
   - Safe handling of variables with child objects (hide + disable action instead of deleting).
-  - New optional groups and actions: leakage reason & active warnings, daily/yesterday consumption (`waterToday`/`waterYesterday`), salt stock write (`setSaltStock`), UPS/battery details & battery test, micro-leak test & configuration, diagnostics (`softWaterTotal`, `operatingHours`, `dataStale`, `firmwareUpdateAvailable`, `leakageProtectionDisabled`).
+  - New optional groups and actions: leakage reason & active warnings, daily/yesterday consumption (`waterToday`/`waterYesterday`), UPS/battery details & battery test, micro-leak test & configuration, diagnostics (`softWaterTotal`, `operatingHours`, `dataStale`, `firmwareUpdateAvailable`, `leakageProtectionDisabled`).
+  - The salt stock can be set after refilling via the existing variable `saltLevel` (Safe family). The separate variable `setSaltStock` of earlier 2.0 test versions is removed, or hidden if it has child objects.
   - Expanded Safe-family support (`0x33`, `0x56`, `0x57`, `0x42`, `0x51`, `0x67`, 25 kg salt tank for K SAFE+).
 
 ### Fixed

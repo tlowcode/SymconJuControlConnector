@@ -15,7 +15,7 @@ Gerätemodul (`type: 3`, Prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12DA
 | `ShowDiagnosticVariables` | Boolean | `true` | Erweiterte Diagnose- und Servicevariablen anzeigen |
 | `VariableNameLanguage` | String | `auto` | Sprache der Variablennamen (`auto`, `de`, `en`) |
 
-Meldet die Cloud für die Seriennummer eine andere Gerätekennung derselben Familie, gilt diese für Kommandos und für die Obergrenze von `setSaltStock` (25 kg bei der `i-soft K SAFE+`, sonst 50 kg).
+Meldet die Cloud für die Seriennummer eine andere Gerätekennung derselben Familie, gilt diese für Kommandos und für die Obergrenze von `saltLevel` (25 kg bei der `i-soft K SAFE+`, sonst 50 kg).
 
 ### Variablennamen neu setzen
 - Das Modul benennt bestehende Variablen nicht von sich aus um, auch nicht nach einem Update von v1.x. Der Button **„Variablennamen neu setzen“** im Formular setzt bekannte Standardnamen auf die Standardnamen in der gewählten Sprache. Eigene Namen bleiben erhalten, außer die Checkbox **„Auch eigene Variablennamen überschreiben“** ist gesetzt.
@@ -27,7 +27,7 @@ Meldet die Cloud für die Seriennummer eine andere Gerätekennung derselben Fami
 Geräteseitig öffnet das JUDO-Kommando `index=73` den Leckageschutz **und** beendet gleichzeitig einen aktiven Urlaubs- oder Sleepmodus.
 
 ### Statusvariablen (Auswahl & Gruppen)
-- **Kern (`core`):** `deviceState`, `deviceType`, `deviceSN`, `deviceID`, `swVersion`, `hwVersion`, `ccuVersion`, `inputHardness`, `targetHardness`, `saltLevel`, `rangeSaltPercent`, `rangeSaltDays`, `currentFlow`, `totalWater`, `totalRegeneration`, `Regeneration` *(schaltbar: nur Start)*, `InstallationDate`, `nextService`, `nextServiceDate`, `totalService`, `waterToday`, `waterYesterday`, `setSaltStock` *(schaltbar)*
+- **Kern (`core`):** `deviceState`, `deviceType`, `deviceSN`, `deviceID`, `swVersion`, `hwVersion`, `ccuVersion`, `inputHardness`, `targetHardness`, `saltLevel` *(schaltbar bei der Safe-Familie, nach dem Nachfüllen)*, `rangeSaltPercent`, `rangeSaltDays`, `currentFlow`, `totalWater`, `totalRegeneration`, `Regeneration` *(schaltbar: nur Start)*, `InstallationDate`, `nextService`, `nextServiceDate`, `totalService`, `waterToday`, `waterYesterday`
 - **Leckageschutz (`leakage_protection`):** `waterStop` *(schaltbar)*, `wsMaxPeriodOfUse` *(schaltbar)*, `wsMaxQuantity` *(schaltbar)*, `wsMaxWaterFlow` *(schaltbar)*, `wsHolidayMode` *(schaltbar)*, `holiday` *(schaltbar)*, `sleepMode` *(schaltbar)*, `wsSleepModeDuration` *(schaltbar)*, `leakageReason`, `activeWarning`, `microLeakAuto` *(schaltbar)*, `microLeakAction` *(schaltbar)*, `microLeakDetected`, `startMicroLeakTest` *(schaltbar)*
 - **Wasserszenen (`water_scenes`):** `activeScene` *(schaltbar)*, `remainingTime`, `Hardness_Normal/Shower/Heater/Watering/Washing` *(schaltbar)*, `Time_Shower/Heater/Watering/Washing` *(schaltbar)*
 - **Notstrommodul (`emergency_supply`, dynamisch):** `hasEmergencySupply`, `batteryState`, `batteryRuntime`, `upsOnBattery`, `upsLowBattery`, `batteryVoltage`, `startBatteryTest` *(schaltbar)*
@@ -58,7 +58,7 @@ Device module (`type: 3`, prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12D
 | `ShowDiagnosticVariables` | Boolean | `true` | Show extended diagnostic and service variables |
 | `VariableNameLanguage` | String | `auto` | Language of variable names (`auto`, `de`, `en`) |
 
-If the cloud reports a different device type of the same family for the serial number, that type is used for commands and for the maximum of `setSaltStock` (25 kg for the `i-soft K SAFE+`, 50 kg otherwise).
+If the cloud reports a different device type of the same family for the serial number, that type is used for commands and for the maximum of `saltLevel` (25 kg for the `i-soft K SAFE+`, 50 kg otherwise).
 
 ### Reset Variable Names
 - The module never renames existing variables on its own, not even after upgrading from v1.x. The **“Reset variable names”** button sets known default names to the standard names in the selected language. Custom names are kept unless **“Also overwrite custom variable names”** is checked.

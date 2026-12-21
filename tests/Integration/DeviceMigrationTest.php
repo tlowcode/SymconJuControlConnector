@@ -80,7 +80,38 @@ final class DeviceMigrationTest extends TestCase
         $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['waterStop']['action']);
         $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['Hardness_Normal']['action']);
         $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['activeScene']['action']);
+        $this->assertTrue(SymconRuntime::$variables[self::DEVICE_ID]['saltLevel']['action']);
         $this->assertFalse(SymconRuntime::$variables[self::DEVICE_ID]['deviceSN']['action']);
+    }
+
+    /**
+     * Frühere 2.0-Stände hatten zum Setzen des Salzvorrats eine eigene Variable.
+     */
+    public function testSaltStockVariableOfEarlierVersionsIsRemoved(): void
+    {
+        $this->seedLegacyInstance();
+        $this->seedVariable('setSaltStock', 70010, 'Salzvorrat setzen');
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+
+        $this->device()->ApplyChanges();
+
+        $this->assertArrayNotHasKey('setSaltStock', SymconRuntime::$variables[self::DEVICE_ID]);
+    }
+
+    public function testSaltStockVariableOfEarlierVersionsWithChildObjectsIsHidden(): void
+    {
+        $this->seedLegacyInstance();
+        $this->seedVariable('setSaltStock', 70010, 'Salzvorrat setzen');
+        SymconRuntime::$variables[self::DEVICE_ID]['setSaltStock']['action'] = true;
+        SymconRuntime::$objectChildren[70010] = [70011];
+        SymconRuntime::$instanceParents[self::DEVICE_ID] = self::GATEWAY_ID;
+
+        $this->device()->ApplyChanges();
+        $this->device()->ApplyChanges();
+
+        $this->assertSame(70010, SymconRuntime::$variables[self::DEVICE_ID]['setSaltStock']['id']);
+        $this->assertFalse(SymconRuntime::$variables[self::DEVICE_ID]['setSaltStock']['action']);
+        $this->assertTrue(SymconRuntime::$hiddenObjects[70010] ?? false);
     }
 
     public function testHidingWaterSceneVariablesRemovesOnlyThoseVariables(): void

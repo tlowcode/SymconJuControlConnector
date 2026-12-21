@@ -39,7 +39,8 @@ class JuControlDevice extends IPSModuleStrict
 
     private const LEGACY_TIMERS = ['RefreshTimer', 'SleepTimer'];
     private const LEGACY_SERIAL_IDENT = 'deviceSN';
-    private const SALT_STOCK_IDENT = 'setSaltStock';
+    private const SALT_LEVEL_IDENT = 'saltLevel';
+    private const REMOVED_SALT_STOCK_IDENT = 'setSaltStock';
     private const TRIGGER_IDENTS = ['startBatteryTest', 'startMicroLeakTest'];
 
     public function Create(): void
@@ -211,6 +212,7 @@ class JuControlDevice extends IPSModuleStrict
     private function maintainVariables(string $family, array $capabilities): void
     {
         $this->adoptVariablesHiddenByEarlierVersions($family);
+        $this->removeOrHideVariable(self::REMOVED_SALT_STOCK_IDENT);
 
         foreach (VariableCatalog::forFamily($family) as $position => $definition) {
             if ($definition->requires !== null && !in_array($definition->requires, $capabilities, true)) {
@@ -220,23 +222,7 @@ class JuControlDevice extends IPSModuleStrict
             $ipsType = $this->ipsVariableType($definition->type);
 
             if (!$this->isGroupVisible($definition->group)) {
-                $existingId = $this->findObjectIdByIdent($definition->ident);
-                if ($existingId === false) {
-                    continue;
-                }
-                if (IPS_HasChildren($existingId)) {
-                    $this->hideVariable($definition->ident, $existingId);
-                    $this->DisableAction($definition->ident);
-                    $this->SendDebug(
-                        __FUNCTION__,
-                        sprintf('Variable "%s" has child objects and was hidden instead of deleted.', $definition->ident),
-                        0,
-                    );
-
-                    continue;
-                }
-
-                $this->MaintainVariable($definition->ident, $this->localizedText($definition->name), $ipsType, [], $position, false);
+                $this->removeOrHideVariable($definition->ident);
 
                 continue;
             }
@@ -248,7 +234,7 @@ class JuControlDevice extends IPSModuleStrict
                 PresentationFactory::build(
                     $definition,
                     fn (string $text): string => $this->localizedText($text),
-                    $definition->ident === self::SALT_STOCK_IDENT ? $this->saltTankCapacityKg() : null,
+                    $definition->ident === self::SALT_LEVEL_IDENT ? $this->saltTankCapacityKg() : null,
                 ),
                 $position,
                 true,
@@ -262,6 +248,28 @@ class JuControlDevice extends IPSModuleStrict
                 $this->DisableAction($definition->ident);
             }
         }
+    }
+
+    private function removeOrHideVariable(string $ident): void
+    {
+        $variableId = $this->findObjectIdByIdent($ident);
+        if ($variableId === false) {
+            return;
+        }
+
+        if (IPS_HasChildren($variableId)) {
+            $this->hideVariable($ident, $variableId);
+            $this->DisableAction($ident);
+            $this->SendDebug(
+                __FUNCTION__,
+                sprintf('Variable "%s" has child objects and was hidden instead of deleted.', $ident),
+                0,
+            );
+
+            return;
+        }
+
+        $this->MaintainVariable($ident, '', VARIABLETYPE_INTEGER, [], 0, false);
     }
 
     /**

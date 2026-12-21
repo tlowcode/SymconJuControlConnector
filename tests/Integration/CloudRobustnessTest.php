@@ -81,25 +81,25 @@ final class CloudRobustnessTest extends TestCase
         // Das Gateway kennt die neue Anlage noch nicht
         SymconRuntime::setProperty(self::DEVICE_ID, 'SerialNumber', '99999999');
         $this->device->ApplyChanges();
-        $this->assertSame(50, $this->variable('setSaltStock')['presentation']['MAX']);
+        $this->assertSame(50, $this->variable('saltLevel')['presentation']['MAX']);
 
         $this->command('Hardness_Normal', 10);
         $this->assertStringContainsString('&serial_number=99999999&dt=0x33&', $this->lastUrl());
     }
 
-    public function testSaltStockLimitFollowsTheDeviceTypeReportedByTheCloud(): void
+    public function testSaltLevelLimitFollowsTheDeviceTypeReportedByTheCloud(): void
     {
-        $this->assertSame(50, $this->variable('setSaltStock')['presentation']['MAX']);
+        $this->assertSame(50, $this->variable('saltLevel')['presentation']['MAX']);
 
         $this->poll($this->cloudData('0x67'));
 
-        $this->assertSame(25, $this->variable('setSaltStock')['presentation']['MAX']);
+        $this->assertSame(25, $this->variable('saltLevel')['presentation']['MAX']);
 
         $sent = count($this->http->requests);
-        $this->device->RequestAction('setSaltStock', 40);
+        $this->device->RequestAction('saltLevel', 40);
         $this->assertCount($sent, $this->http->requests);
 
-        $this->command('setSaltStock', 25);
+        $this->command('saltLevel', 25);
         $this->assertStringContainsString('&index=94&data=a861&', $this->lastUrl());
     }
 
@@ -164,7 +164,7 @@ final class CloudRobustnessTest extends TestCase
         return [
             'Wasserstopp' => ['waterStop', true, '792', 'waterStop', true],
             'Wunschhärte' => ['Hardness_Normal', 9, '790', 'targetHardness', 9],
-            'Salzvorrat' => ['setSaltStock', 45, '94', 'saltLevel', 45],
+            'Salzvorrat' => ['saltLevel', 45, '94', 'saltLevel', 45],
         ];
     }
 

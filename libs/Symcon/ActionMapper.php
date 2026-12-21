@@ -126,7 +126,7 @@ final class ActionMapper
             case 'wsSleepModeDuration':
                 return self::command('set_sleep_mode_duration', self::intInRange($value, 1, 10, $ident));
 
-            case 'setSaltStock':
+            case 'saltLevel':
                 $kg = self::intInRange($value, 0, $maxSaltKg, $ident);
 
                 return self::command('set_salt_stock', $kg * 1000);
