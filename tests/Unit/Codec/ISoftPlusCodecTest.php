@@ -49,6 +49,18 @@ final class ISoftPlusCodecTest extends TestCase
         $this->assertFalse($state->get('holiday'));
     }
 
+    public function testSaltPercentageIsNotRoundedToFiveKilograms(): void
+    {
+        $state = (new ISoftPlusCodec())->decode([
+            'status' => 'ok',
+            'wtuType' => 'i-soft plus',
+            'serial number' => '99998888',
+            'data' => ['GET_SALT_Volume' => '15500 90'],
+        ], null, 1766060400);
+
+        $this->assertSame(31, $state->get('rangeSaltPercent'));
+    }
+
     public function testK9WaterstopByteUsesMsbForValveAndDecodesReason(): void
     {
         // MSB = 0 with lower reason bit set => valve NOT closed!

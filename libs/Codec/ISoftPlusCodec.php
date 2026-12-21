@@ -138,9 +138,8 @@ final class ISoftPlusCodec
         $grams = (int) $parts[0];
         $rangeDays = (int) $parts[1];
         $kg = (int) round($grams / 1000.0);
-        $roundedKg5 = $grams > 0 ? (int) (ceil(($grams / 1000.0) / 5.0) * 5) : 0;
         $percent = $saltTankCapacityKg > 0
-            ? min(100, max(0, (int) round(($roundedKg5 / $saltTankCapacityKg) * 100)))
+            ? min(100, max(0, (int) round($grams * 100 / ($saltTankCapacityKg * 1000))))
             : 0;
 
         $values['saltGrams'] = $grams;

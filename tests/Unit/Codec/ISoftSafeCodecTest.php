@@ -10,6 +10,7 @@ use JuControl\Domain\DeviceCapability;
 use JuControl\Domain\HolidayMode;
 use JuControl\Domain\TransportType;
 use JuControl\Domain\WaterScene;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ISoftSafeCodecTest extends TestCase
@@ -60,10 +61,10 @@ final class ISoftSafeCodecTest extends TestCase
         $this->assertTrue($state->get('hasEmergencySupply'));
         $this->assertTrue($state->hasCapability(DeviceCapability::EmergencySupply));
 
-        // Register 94 Salt (K10: 20875 g -> ceil to 25 kg -> 50% on 50 kg tank)
+        // Register 94 Salt (K10: 20875 g -> 42% of 50 kg tank)
         $this->assertSame(20875, $state->get('saltGrams'));
         $this->assertSame(21, $state->get('saltLevel'));
-        $this->assertSame(50, $state->get('rangeSaltPercent'));
+        $this->assertSame(42, $state->get('rangeSaltPercent'));
         $this->assertSame(92, $state->get('rangeSaltDays'));
 
         // Register 790 (K3: 790[26] = 29 -> int(29/2)+2 = 16)
@@ -142,10 +143,10 @@ final class ISoftSafeCodecTest extends TestCase
         $this->assertTrue($state->get('hasEmergencySupply'));
         $this->assertTrue($state->hasCapability(DeviceCapability::EmergencySupply));
 
-        // Register 94: Salt (12750 g -> 13 kg, ceil to 15 kg -> 30% on 50 kg tank, 85 days)
+        // Register 94: Salt (12750 g -> 13 kg, 26% of 50 kg tank, 85 days)
         $this->assertSame(12750, $state->get('saltGrams'));
         $this->assertSame(13, $state->get('saltLevel'));
-        $this->assertSame(30, $state->get('rangeSaltPercent'));
+        $this->assertSame(26, $state->get('rangeSaltPercent'));
         $this->assertSame(85, $state->get('rangeSaltDays'));
 
         // Register 790: Hardness, flow, model-2019 bit (byte 1 = 0x03 -> bit 1 = 1, bit 6 = 0)
@@ -203,14 +204,47 @@ final class ISoftSafeCodecTest extends TestCase
             'data' => [[
                 'dt' => '0x42',
                 'data' => [
-                    '94' => ['data' => '8B515C00'], // 20875 g -> ceil to 25 kg -> 100% of 25 kg
+                    '94' => ['data' => '8B515C00'], // 20875 g -> 84% of 25 kg
                 ],
             ]],
         ];
 
         $state = (new ISoftSafeCodec())->decode($deviceObject);
         $this->assertSame('i-soft K SAFE+', $state->get('deviceType'));
-        $this->assertSame(100, $state->get('rangeSaltPercent'));
+        $this->assertSame(84, $state->get('rangeSaltPercent'));
+    }
+
+    /**
+     * Die Web-App rundet auf volle 5 kg auf. Bis zum leeren Behälter bliebe der Füllstand damit bei 10 bzw. 20 %.
+     *
+     * @return array<string, array{string, int, int}>
+     */
+    public static function saltPercentages(): array
+    {
+        return [
+            'SAFE+ leer' => ['0x33', 0, 0],
+            'SAFE+ 1 kg' => ['0x33', 1000, 2],
+            'SAFE+ 5 kg' => ['0x33', 5000, 10],
+            'SAFE+ 15,5 kg' => ['0x33', 15500, 31],
+            'K SAFE+ 1 kg' => ['0x67', 1000, 4],
+            'K SAFE+ 21,5 kg' => ['0x67', 21500, 86],
+            'K SAFE+ Rest plus voller Sack' => ['0x67', 30000, 100],
+        ];
+    }
+
+    #[DataProvider('saltPercentages')]
+    public function testSaltPercentageIsNotRoundedToFiveKilograms(string $deviceType, int $grams, int $expected): void
+    {
+        $state = (new ISoftSafeCodec())->decode([
+            'serialnumber' => '11112222',
+            'status' => 'online',
+            'data' => [[
+                'dt' => $deviceType,
+                'data' => ['94' => ['data' => strtoupper(bin2hex(pack('vv', $grams, 92)))]],
+            ]],
+        ]);
+
+        $this->assertSame($expected, $state->get('rangeSaltPercent'));
     }
 
     public function testErrorsDecodeLeakageReasonPickingSmallestCode(): void
