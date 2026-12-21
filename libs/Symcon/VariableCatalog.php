@@ -121,7 +121,6 @@ final class VariableCatalog
         'hasEmergencySupply' => ['Notstrommodul', 'Sicherheitsmodul'],
         'totalService' => ['Anzahl Wartungen'],
         'remainingTime' => ['Restlaufzeit Szene', 'Restzeit Szene'],
-        'setSaltStock' => ['Salzvorrat setzen'],
         'leakageReason' => ['Leckage-Grund'],
         'activeWarning' => ['Aktive Warnung'],
         'waterToday' => ['Wasserverbrauch heute'],
@@ -155,7 +154,7 @@ final class VariableCatalog
             new VariableDefinition(ident: 'deviceState', name: 'State', type: self::TYPE_STRING, presentation: self::PRESENTATION_TEXT, group: 'core', families: self::BOTH),
             new VariableDefinition(ident: 'inputHardness', name: 'Input water hardness', type: self::TYPE_FLOAT, presentation: self::PRESENTATION_VALUE, group: 'core', families: self::BOTH, suffix: ' °dH', digits: 1),
             new VariableDefinition(ident: 'targetHardness', name: 'Desired water hardness', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_SLIDER, group: 'core', families: self::BOTH, suffix: ' °dH', min: 0, max: 50, step: 1),
-            new VariableDefinition(ident: 'saltLevel', name: 'Salt storage', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_VALUE, group: 'core', families: self::BOTH, suffix: ' kg'),
+            new VariableDefinition(ident: 'saltLevel', name: 'Salt storage', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_SLIDER, group: 'core', families: self::BOTH, actionFamilies: self::SAFE, suffix: ' kg', min: 0, max: 50, step: 1),
             new VariableDefinition(ident: 'rangeSaltPercent', name: 'Fill level salt', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_VALUE, group: 'core', families: self::BOTH, suffix: '%'),
             new VariableDefinition(ident: 'rangeSaltDays', name: 'Range salt storage', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_VALUE, group: 'core', families: self::BOTH, suffix: '@days'),
             new VariableDefinition(ident: 'currentFlow', name: 'Water flow', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_VALUE, group: 'core', families: self::BOTH, suffix: ' l/h'),
@@ -195,8 +194,7 @@ final class VariableCatalog
             new VariableDefinition(ident: 'totalService', name: 'Number of services', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_VALUE, group: 'core', families: self::SAFE),
             new VariableDefinition(ident: 'remainingTime', name: 'Remaining time scene', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_VALUE, group: 'core', families: self::SAFE, suffix: '@minutes'),
 
-            // v2.0-Erweiterungen (F1, F3, F4, F5, F6, F7, F8, F10, F11)
-            new VariableDefinition(ident: 'setSaltStock', name: 'Set salt stock', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_SLIDER, group: 'core', families: self::SAFE, actionFamilies: self::SAFE, suffix: ' kg', min: 0, max: 50, step: 1),
+            // v2.0-Erweiterungen (F1, F3, F5, F6, F7, F8, F10, F11)
             new VariableDefinition(ident: 'leakageReason', name: 'Leakage reason', type: self::TYPE_STRING, presentation: self::PRESENTATION_TEXT, group: 'leakage_details', families: self::SAFE),
             new VariableDefinition(ident: 'activeWarning', name: 'Active warning', type: self::TYPE_STRING, presentation: self::PRESENTATION_TEXT, group: 'leakage_details', families: self::SAFE),
             new VariableDefinition(ident: 'waterToday', name: 'Water today', type: self::TYPE_INTEGER, presentation: self::PRESENTATION_VALUE, group: 'statistics', families: self::SAFE, suffix: '@liters'),

@@ -1,6 +1,6 @@
 # Migrationsanleitung: v1.3 auf v2.0
 
-Version `2.0` stellt `SymconJuControlConnector` auf die moderne Symcon-Architektur (`IPSModuleStrict`, Variable Presentations, Gateway/Device/Configurator/Discovery) um. Die bestehende Modul-GUID von `JuControlDevice` (`{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`) bleibt erhalten (**In-Place-Migration**), sodass **alle bestehenden Variablen-IDs und Archiv-Historien** bewahrt werden.
+Version `2.0` stellt `SymconJuControlConnector` auf die moderne Symcon-Architektur (`IPSModuleStrict`, Variable Presentations, Gateway/Device/Configurator) um. Die bestehende Modul-GUID von `JuControlDevice` (`{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`) bleibt erhalten (**In-Place-Migration**), sodass **alle bestehenden Variablen-IDs und Archiv-Historien** bewahrt werden.
 
 ---
 
@@ -16,9 +16,7 @@ Version `2.0` stellt `SymconJuControlConnector` auf die moderne Symcon-Architekt
    - Bestehende `JuControlDevice`-Instanzen behalten alle Variablen und Archive, wechseln aber zunächst kontrolliert in den Status **„Kein Gateway verbunden“** (Status `206`), da die Zugangsdaten in das zentrale Gateway gewandert sind.
    - Veraltete v1.3-Timer (`RefreshTimer`, `SleepTimer`) werden beim ersten `ApplyChanges()` automatisch bereinigt.
 
-2. **Cloud-Gateway anlegen** (eine der beiden Varianten):
-   - **Variante A (empfohlen):** Instanz **JuControlCloudDiscovery** anlegen, `myjudo.eu`-Zugangsdaten eintragen, speichern, **„JUDO Cloud durchsuchen“** klicken und per 1-Klick **JuControlCloudGateway + JuControlConfigurator** anlegen.
-   - **Variante B (manuell):** Neue I/O-Instanz **JuControlCloudGateway** anlegen, `Benutzername`, `Passwort` und `Aktualisierungsintervall` (Standard `60 s`) eintragen und speichern. Mit **„Verbindung testen“** prüfen.
+2. **Cloud-Gateway anlegen:** Neue I/O-Instanz **JuControlCloudGateway** anlegen, `Benutzername`, `Passwort` und `Aktualisierungsintervall` (Standard `60 s`) eintragen und speichern. Mit **„Verbindung testen“** prüfen.
 
 3. **Bestehende `JuControlDevice`-Instanz(en) mit dem Gateway verbinden:**
    - Bestehende `JuControlDevice`-Instanz öffnen → oben rechts auf **„Gateway ändern“** klicken → das neu angelegte **JuControlCloudGateway** auswählen.

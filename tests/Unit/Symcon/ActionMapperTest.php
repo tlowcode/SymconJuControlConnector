@@ -81,19 +81,19 @@ final class ActionMapperTest extends TestCase
         $this->assertSame(['command' => 'set_holiday_active', 'value' => false, 'context' => []], $command);
     }
 
-    public function testSaltStockIsConvertedToGramsWithinTankCapacity(): void
+    public function testSaltLevelIsConvertedToGramsWithinTankCapacity(): void
     {
-        $command = ActionMapper::map('setSaltStock', 25, [], 25);
+        $command = ActionMapper::map('saltLevel', 25, [], 25);
 
         $this->assertSame('set_salt_stock', $command['command']);
         $this->assertSame(25000, $command['value']);
     }
 
-    public function testSaltStockAboveTankCapacityIsRejected(): void
+    public function testSaltLevelAboveTankCapacityIsRejected(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        ActionMapper::map('setSaltStock', 30, [], 25);
+        ActionMapper::map('saltLevel', 30, [], 25);
     }
 
     public function testMicroLeakActionKeepsCurrentAutoSetting(): void

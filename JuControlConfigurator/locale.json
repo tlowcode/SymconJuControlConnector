@@ -23,7 +23,7 @@
             "Cloud": "Cloud",
             "Local (REST)": "Lokal (REST)",
             "Unknown": "Unbekannt",
-            "No gateway found. Use Change Gateway to create a JuControlCloudGateway or run JuControlCloudDiscovery.": "Kein Gateway gefunden. Nutzen Sie 'Gateway ändern', um ein JuControlCloudGateway anzulegen, oder starten Sie JuControlCloudDiscovery.",
+            "No gateway found. Use Change Gateway to create a JuControlCloudGateway.": "Kein Gateway gefunden. Nutzen Sie 'Gateway ändern', um ein JuControlCloudGateway anzulegen.",
             "No active gateway connected. Please connect a JuControlCloudGateway as parent instance.": "Kein aktives Gateway verbunden. Bitte ein JuControlCloudGateway als übergeordnete Instanz verbinden.",
             "Could not load devices from gateway.": "Geräte konnten nicht vom Gateway geladen werden."
         }

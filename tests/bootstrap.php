@@ -8,4 +8,3 @@ require_once __DIR__ . '/Stubs/SymconGlobalStubs.php';
 require_once __DIR__ . '/../JuControlDevice/module.php';
 require_once __DIR__ . '/../JuControlCloudGateway/module.php';
 require_once __DIR__ . '/../JuControlConfigurator/module.php';
-require_once __DIR__ . '/../JuControlCloudDiscovery/module.php';

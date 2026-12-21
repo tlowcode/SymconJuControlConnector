@@ -12,7 +12,6 @@ use SplFileInfo;
 final class StoreComplianceTest extends TestCase
 {
     private const MODULES = [
-        'JuControlCloudDiscovery',
         'JuControlCloudGateway',
         'JuControlConfigurator',
         'JuControlDevice',

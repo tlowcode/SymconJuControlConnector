@@ -96,6 +96,12 @@ final class VariableCatalogTest extends TestCase
         }
     }
 
+    public function testSaltLevelIsTheOnlySaltStockVariableAndSwitchableForSafeDevices(): void
+    {
+        $this->assertSame([VariableCatalog::FAMILY_SAFE], VariableCatalog::byIdent('saltLevel')?->actionFamilies);
+        $this->assertNull(VariableCatalog::byIdent('setSaltStock'));
+    }
+
     public function testIdentsAreUnique(): void
     {
         $idents = array_map(static fn ($definition): string => $definition->ident, VariableCatalog::all());

@@ -10,7 +10,6 @@ use PHPUnit\Framework\TestCase;
 final class LibraryMetadataTest extends TestCase
 {
     private const MODULES = [
-        'JuControlCloudDiscovery',
         'JuControlCloudGateway',
         'JuControlConfigurator',
         'JuControlDevice',
@@ -34,6 +33,17 @@ final class LibraryMetadataTest extends TestCase
         $this->assertGreaterThanOrEqual(10, $library['build']);
         $this->assertIsInt($library['date'] ?? null);
         $this->assertGreaterThan(1_700_000_000, $library['date']);
+    }
+
+    public function testLibraryContainsExactlyTheKnownModules(): void
+    {
+        $directories = array_map(
+            static fn (string $path): string => basename(dirname($path)),
+            glob($this->repoRoot() . '/*/module.json') ?: [],
+        );
+        sort($directories);
+
+        $this->assertSame(self::MODULES, $directories);
     }
 
     public function testModuleJsonFilesHaveUniqueGuidsValidUrlsAndConsistentDataFlow(): void
@@ -69,12 +79,10 @@ final class LibraryMetadataTest extends TestCase
         $gateway = $this->readModuleJson('JuControlCloudGateway');
         $device = $this->readModuleJson('JuControlDevice');
         $configurator = $this->readModuleJson('JuControlConfigurator');
-        $discovery = $this->readModuleJson('JuControlCloudDiscovery');
 
         $this->assertSame(DataFlow::MODULE_CLOUD_GATEWAY, $gateway['id']);
         $this->assertSame(DataFlow::MODULE_DEVICE, $device['id']);
         $this->assertSame(DataFlow::MODULE_CONFIGURATOR, $configurator['id']);
-        $this->assertSame(DataFlow::MODULE_CLOUD_DISCOVERY, $discovery['id']);
 
         $this->assertSame([DataFlow::GUID_GATEWAY_TO_CHILD], $gateway['childRequirements']);
         $this->assertSame([DataFlow::GUID_CHILD_TO_GATEWAY], $gateway['implemented']);
@@ -84,9 +92,6 @@ final class LibraryMetadataTest extends TestCase
 
         $this->assertSame([DataFlow::GUID_CHILD_TO_GATEWAY], $configurator['parentRequirements']);
         $this->assertSame([DataFlow::GUID_GATEWAY_TO_CHILD], $configurator['implemented']);
-        $this->assertSame([], $discovery['parentRequirements']);
-        $this->assertSame([], $discovery['childRequirements']);
-        $this->assertSame([], $discovery['implemented']);
     }
 
     public function testEveryModuleHasSingleLocalizedAliasToAvoidDuplicateAddInstanceEntries(): void

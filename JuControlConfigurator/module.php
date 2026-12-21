@@ -71,7 +71,7 @@ class JuControlConfigurator extends IPSModuleStrict
         if (!$this->HasActiveParent()) {
             $gateways = IPS_GetInstanceListByModuleID(DataFlow::MODULE_CLOUD_GATEWAY);
             $banner = $gateways === []
-                ? $this->Translate('No gateway found. Use Change Gateway to create a JuControlCloudGateway or run JuControlCloudDiscovery.')
+                ? $this->Translate('No gateway found. Use Change Gateway to create a JuControlCloudGateway.')
                 : $this->Translate('No active gateway connected. Please connect a JuControlCloudGateway as parent instance.');
 
             return [
