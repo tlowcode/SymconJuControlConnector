@@ -7,6 +7,7 @@ All notable changes to `SymconJuControlConnector` are documented in this file.
 ### Architecture & Compatibility
 - Raised minimum Symcon version to **9.0** (`IPSModuleStrict`, Variable Presentations, `GetCompatibleParents()`, PHP `8.3`–`8.5`).
 - Introduced transport-agnostic Gateway/Device/Configurator architecture with a zero-dependency PSR-4 autoloader (`libs/autoload.php`).
+- Removed **JuControlCloudDiscovery** of earlier 2.0 test versions, because a discovery instance has to work without credentials. An existing instance loses its module and can be deleted; gateway, configurator and devices are not affected.
 - Cloud-only v2.0 release; local JUDO REST API (`JuControlLocalGateway`, `i-soft PRO` local) is planned for **v2.1+** pending verified hardware captures.
 
 ### Added
