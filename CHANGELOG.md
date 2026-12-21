@@ -6,11 +6,10 @@ All notable changes to `SymconJuControlConnector` are documented in this file.
 
 ### Architecture & Compatibility
 - Raised minimum Symcon version to **9.0** (`IPSModuleStrict`, Variable Presentations, `GetCompatibleParents()`, PHP `8.3`–`8.5`).
-- Introduced transport-agnostic Gateway/Device/Configurator/Discovery architecture with a zero-dependency PSR-4 autoloader (`libs/autoload.php`).
+- Introduced transport-agnostic Gateway/Device/Configurator architecture with a zero-dependency PSR-4 autoloader (`libs/autoload.php`).
 - Cloud-only v2.0 release; local JUDO REST API (`JuControlLocalGateway`, `i-soft PRO` local) is planned for **v2.1+** pending verified hardware captures.
 
 ### Added
-- **JuControlCloudDiscovery** (`type: 5`, prefix `JCDD`): Cloud login discovery with 1-click creation of `JuControlCloudGateway` + `JuControlConfigurator` and matching of existing instances.
 - **JuControlCloudGateway** (`type: 1`, prefix `JCG`): Central cloud credentials, token rotation, 1x re-auth retry, lazy login for `my-judo.com:8124`, semaphore-protected OptiSoft relay access, per-serial command cooldown, non-blocking follow-up timers, hourly statistics timer (`get_chart_data`), daily update check (`check-update`), and anonymized diagnostic report.
 - **JuControlConfigurator** (`type: 4`, prefix `JCC`): Lists all devices from the connected gateway with device type, family, status, and transport, matching existing instances per parent. Instances on the same gateway that the cloud does not report are listed as well.
 - **JuControlDevice** (`type: 3`, prefix `JCD`, in-place migration on existing GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`):

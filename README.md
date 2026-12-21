@@ -11,7 +11,6 @@ Symcon-Modulbibliothek (`>= 9.0`, PHP `8.3`–`8.5`) zur Anbindung von JUDO-Wass
 
 | Modul | Typ | Beschreibung | Dokumentation |
 |---|---|---|---|
-| **JuControlCloudDiscovery** | Discovery (`type: 5`) | Sucht per `myjudo.eu`-Login das Cloud-Konto und legt Gateway + Konfigurator mit einem Klick an | [DE/EN](JuControlCloudDiscovery/README.md) |
 | **JuControlCloudGateway** | I/O (`type: 1`) | Zentrale Cloud-Verbindung, Token-Verwaltung, zentrales Polling, Statistik-Timer und Diagnose | [DE/EN](JuControlCloudGateway/README.md) |
 | **JuControlConfigurator** | Konfigurator (`type: 4`) | Listet alle Geräte des Gateways mit Typ und Familie und legt `JuControlDevice`-Instanzen an | [DE/EN](JuControlConfigurator/README.md) |
 | **JuControlDevice** | Device (`type: 3`) | Statusvariablen (IP-Symcon 8.x Presentations) und Schaltaktionen für JUDO-Enthärter | [DE/EN](JuControlDevice/README.md) |
@@ -23,8 +22,8 @@ Symcon-Modulbibliothek (`>= 9.0`, PHP `8.3`–`8.5`) zur Anbindung von JUDO-Wass
 - Weitere Gerätetypen (`i-soft PRO`, `SOFTwell`, `ZEWA i-SAFE`, `i-dos`) werden im Konfigurator erkannt und als *„Nicht unterstützt (geplant)“* angezeigt.
 
 ### Schnellstart (Neuinstallation)
-1. **JuControlCloudDiscovery** anlegen, `myjudo.eu`-Zugangsdaten eintragen, speichern und **„JUDO Cloud durchsuchen“** klicken.
-2. Im gefundenen Konto auf **„Erstellen“** klicken — legt automatisch `JuControlCloudGateway` und `JuControlConfigurator` an.
+1. **JuControlCloudGateway** anlegen, `myjudo.eu`-Zugangsdaten eintragen, speichern und **„Verbindung testen“** klicken.
+2. **JuControlConfigurator** anlegen und mit dem Gateway verbinden.
 3. Im `JuControlConfigurator` die gewünschten Geräte per Klick anlegen.
 
 ---
@@ -38,7 +37,6 @@ Symcon module library (`>= 9.0`, PHP `8.3`–`8.5`) for JUDO water softeners via
 
 | Module | Type | Description | Docs |
 |---|---|---|---|
-| **JuControlCloudDiscovery** | Discovery (`type: 5`) | Discovers your JUDO Cloud account via login and creates Gateway + Configurator in one click | [DE/EN](JuControlCloudDiscovery/README.md) |
 | **JuControlCloudGateway** | I/O (`type: 1`) | Central cloud connection, token lifecycle, shared polling, statistics timer, and diagnostics | [DE/EN](JuControlCloudGateway/README.md) |
 | **JuControlConfigurator** | Configurator (`type: 4`) | Lists all devices from the gateway with type/family and creates `JuControlDevice` instances | [DE/EN](JuControlConfigurator/README.md) |
 | **JuControlDevice** | Device (`type: 3`) | Status variables (IP-Symcon 8.x Presentations) and interactive actions for JUDO softeners | [DE/EN](JuControlDevice/README.md) |

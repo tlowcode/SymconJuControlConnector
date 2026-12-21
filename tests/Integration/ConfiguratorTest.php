@@ -34,7 +34,7 @@ final class ConfiguratorTest extends TestCase
         $this->assertSame([DataFlow::MODULE_CLOUD_GATEWAY], $parents['moduleIDs']);
     }
 
-    public function testWithoutParentAndNoGatewayShowsDiscoveryHint(): void
+    public function testWithoutParentAndNoGatewayShowsGatewayHint(): void
     {
         $configurator = $this->createConfigurator(0);
 
@@ -43,7 +43,8 @@ final class ConfiguratorTest extends TestCase
         $list = $this->findAction($form, 'DevicesConfigurator');
 
         $this->assertTrue($banner['visible']);
-        $this->assertStringContainsString('JuControlCloudDiscovery', $banner['caption']);
+        $this->assertStringContainsString('JuControlCloudGateway', $banner['caption']);
+        $this->assertStringNotContainsString('Discovery', $banner['caption']);
         $this->assertSame([], $list['values']);
     }
 

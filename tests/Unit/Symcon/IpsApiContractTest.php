@@ -176,7 +176,7 @@ final class IpsApiContractTest extends TestCase
     public function testModulesOnlyCallRealIpsModuleStrictAndKernelApis(): void
     {
         $modules = array_values(array_filter(
-            ['JuControlCloudDiscovery', 'JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
+            ['JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
             fn (string $dir): bool => is_file($this->repoRoot() . '/' . $dir . '/module.php'),
         ));
 
@@ -217,7 +217,7 @@ final class IpsApiContractTest extends TestCase
     public function testModulePublicMethodsComplyWithIpsExportRules(): void
     {
         $modules = array_values(array_filter(
-            ['JuControlCloudDiscovery', 'JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
+            ['JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'],
             fn (string $dir): bool => is_file($this->repoRoot() . '/' . $dir . '/module.php'),
         ));
 
@@ -316,7 +316,7 @@ final class IpsApiContractTest extends TestCase
     private function loadModulesById(): array
     {
         $modules = [];
-        foreach (['JuControlCloudDiscovery', 'JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'] as $dir) {
+        foreach (['JuControlCloudGateway', 'JuControlDevice', 'JuControlConfigurator'] as $dir) {
             $jsonPath = $this->repoRoot() . '/' . $dir . '/module.json';
             if (!is_file($jsonPath)) {
                 continue;
