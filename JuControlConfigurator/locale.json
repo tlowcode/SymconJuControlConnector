@@ -1,0 +1,31 @@
+{
+    "translations": {
+        "de": {
+            "JUDO Configurator": "JUDO Konfigurator",
+            "JUDO Devices": "JUDO Geräte",
+            "Name": "Name",
+            "Serial Number": "Seriennummer",
+            "Device Type": "Gerätetyp",
+            "Family": "Familie",
+            "Status": "Status",
+            "Transport": "Transport",
+            "Reload devices": "Geräte neu laden",
+            "Online": "Online",
+            "Offline": "Offline",
+            "Not supported (planned)": "Nicht unterstützt (geplant)",
+            "Unknown device type": "Unbekannter Gerätetyp",
+            "Not reported by the cloud": "Von der Cloud nicht gemeldet",
+            "Serial number is missing": "Seriennummer fehlt",
+            "Duplicate serial number": "Seriennummer doppelt vergeben",
+            "Leakage guard (ZEWA)": "Leckageschutz (ZEWA)",
+            "Dosing pump (i-dos)": "Dosierpumpe (i-dos)",
+            "Specialty device": "Sondergerät",
+            "Cloud": "Cloud",
+            "Local (REST)": "Lokal (REST)",
+            "Unknown": "Unbekannt",
+            "No gateway found. Use Change Gateway to create a JuControlCloudGateway.": "Kein Gateway gefunden. Nutzen Sie 'Gateway ändern', um ein JuControlCloudGateway anzulegen.",
+            "No active gateway connected. Please connect a JuControlCloudGateway as parent instance.": "Kein aktives Gateway verbunden. Bitte ein JuControlCloudGateway als übergeordnete Instanz verbinden.",
+            "Could not load devices from gateway.": "Geräte konnten nicht vom Gateway geladen werden."
+        }
+    }
+}

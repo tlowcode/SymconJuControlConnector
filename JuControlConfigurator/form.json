@@ -1,0 +1,56 @@
+{
+    "elements": [],
+    "actions": [
+        {
+            "type": "Label",
+            "name": "StatusBanner",
+            "caption": "",
+            "visible": false
+        },
+        {
+            "type": "Configurator",
+            "name": "DevicesConfigurator",
+            "caption": "JUDO Devices",
+            "delete": false,
+            "columns": [
+                {
+                    "caption": "Name",
+                    "name": "Name",
+                    "width": "200px"
+                },
+                {
+                    "caption": "Serial Number",
+                    "name": "SerialNumber",
+                    "width": "130px"
+                },
+                {
+                    "caption": "Device Type",
+                    "name": "DeviceType",
+                    "width": "200px"
+                },
+                {
+                    "caption": "Family",
+                    "name": "Family",
+                    "width": "150px"
+                },
+                {
+                    "caption": "Status",
+                    "name": "Status",
+                    "width": "180px"
+                },
+                {
+                    "caption": "Transport",
+                    "name": "Transport",
+                    "width": "120px"
+                }
+            ],
+            "values": []
+        },
+        {
+            "type": "Button",
+            "caption": "Reload devices",
+            "onClick": "IPS_RequestAction($id, 'Reload', true);"
+        }
+    ],
+    "status": []
+}

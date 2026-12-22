@@ -1,132 +1,78 @@
 # JuControlDevice
-Instanz der Enthärtungsanlage.
 
-### Inhaltsverzeichnis
+## Deutsch
 
-1. [Funktionsumfang](#1-funktionsumfang)
-2. [Voraussetzungen](#2-voraussetzungen)
-3. [Software-Installation](#3-software-installation)
-4. [Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
-5. [Statusvariablen und Profile](#5-statusvariablen-und-profile)
-6. [WebFront](#6-webfront)
-7. [PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+Gerätemodul (`type: 3`, Prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`) für JUDO-Wasserenthärtungsanlagen (`i-soft safe` `0x33`/`0x56`, `i-soft SAFE+` `0x57`, `i-soft K SAFE+` `0x42`/`0x51`/`0x67`, `i-soft plus`).
 
-### 1. Funktionsumfang
+> **Upgrade von v1.3:** Alle 42 v1.3-Variablen-Idents und Archiv-Historien bleiben erhalten. Siehe [MIGRATION.md](../MIGRATION.md).
 
-Stellt die Verbindung zur Judo Wasserenthärtungsanlage her. Die Verbindung läuft über die API des Hersteller (myjudo) mittels Benutzername und Passwort. Aktuell werden folgende Gerätetypen unterstützt:
-* Judo i-soft SAFE+
-* Judo i-soft plus
+### Eigenschaften
+| Eigenschaft | Typ | Standard | Beschreibung |
+|---|---|---|---|
+| `SerialNumber` | String | `""` | Gerätenummer (Seriennummer) der Anlage |
+| `DeviceType` | String | `0x33` | Gerätetyp (`0x33`, `0x56`, `0x57`, `0x42`, `0x51`, `0x67`, `i-soft plus`) |
+| `ShowWaterSceneConfig` | Boolean | `true` | Wasserszenen-Konfigurationsvariablen anzeigen |
+| `ShowDiagnosticVariables` | Boolean | `true` | Erweiterte Diagnose- und Servicevariablen anzeigen |
+| `VariableNameLanguage` | String | `auto` | Sprache der Variablennamen (`auto`, `de`, `en`) |
 
-### 2. Voraussetzungen
+Meldet die Cloud für die Seriennummer eine andere Gerätekennung derselben Familie, gilt diese für Kommandos und für die Größe des Salzbehälters (25 kg bei der `i-soft K SAFE+`, sonst 50 kg). Der Behälter bestimmt die Obergrenze von `saltLevel` und den Bezug für `rangeSaltPercent`, das ohne Rundung auf volle 5 kg aus dem gemeldeten Gewicht berechnet wird.
 
-- IP-Symcon ab Version 5.5
+### Variablennamen neu setzen
+- Das Modul benennt bestehende Variablen nicht von sich aus um, auch nicht nach einem Update von v1.x. Der Button **„Variablennamen neu setzen“** im Formular setzt bekannte Standardnamen auf die Standardnamen in der gewählten Sprache. Eigene Namen bleiben erhalten, außer die Checkbox **„Auch eigene Variablennamen überschreiben“** ist gesetzt.
+- **Sprache der Variablennamen:** `auto` richtet sich nach der Betriebssystemsprache des Symcon-Servers (`IPS_GetSystemLanguage()`), nicht nach der Sprache der Konsole. Läuft der Server mit englischem Betriebssystem (z. B. Docker oder Linux mit `en_US`), entstehen englische Namen. Mit **Deutsch** oder **Englisch** wird die Sprache fest gewählt. Für bestehende Variablen gilt eine geänderte Sprache erst nach einem Klick auf den Button.
+- Systemsprache, gewählte Sprache sowie umbenannte und übersprungene Variablen mit Grund stehen im Debug-Fenster der Instanz.
+- Variablen mit Kindobjekten (Ereignisse, Skripte, Links) werden beim Ausblenden einer Gruppe nie gelöscht, sondern sicher versteckt (`IPS_SetHidden`) und ihre Aktion deaktiviert. Wird die Gruppe wieder eingeschaltet, erscheinen sie wieder; vom Anwender ausgeblendete Variablen bleiben ausgeblendet.
 
-### 3. Software-Installation
+### Wichtiger Hinweis zu „Wasserstop öffnen“ / „Sleep aus“ (`index=73`)
+Geräteseitig öffnet das JUDO-Kommando `index=73` den Leckageschutz **und** beendet gleichzeitig einen aktiven Urlaubs- oder Sleepmodus.
 
-Über den Module Store das 'JuControlDevice'-Modul installieren.
+### Statusvariablen (Auswahl & Gruppen)
+- **Kern (`core`):** `deviceState`, `deviceType`, `deviceSN`, `deviceID`, `swVersion`, `hwVersion`, `ccuVersion`, `inputHardness`, `targetHardness`, `saltLevel` *(schaltbar bei der Safe-Familie, nach dem Nachfüllen)*, `rangeSaltPercent`, `rangeSaltDays`, `currentFlow`, `totalWater`, `totalRegeneration`, `Regeneration` *(schaltbar: nur Start)*, `InstallationDate`, `nextService`, `nextServiceDate`, `totalService`, `waterToday`, `waterYesterday`
+- **Leckageschutz (`leakage_protection`):** `waterStop` *(schaltbar)*, `wsMaxPeriodOfUse` *(schaltbar)*, `wsMaxQuantity` *(schaltbar)*, `wsMaxWaterFlow` *(schaltbar)*, `wsHolidayMode` *(schaltbar)*, `holiday` *(schaltbar)*, `sleepMode` *(schaltbar)*, `wsSleepModeDuration` *(schaltbar)*, `leakageReason`, `activeWarning`, `microLeakAuto` *(schaltbar)*, `microLeakAction` *(schaltbar)*, `microLeakDetected`, `startMicroLeakTest` *(schaltbar)*
+- **Wasserszenen (`water_scenes`):** `activeScene` *(schaltbar)*, `remainingTime`, `Hardness_Normal/Shower/Heater/Watering/Washing` *(schaltbar)*, `Time_Shower/Heater/Watering/Washing` *(schaltbar)*
+- **Notstrommodul (`emergency_supply`, dynamisch):** `hasEmergencySupply`, `batteryState`, `batteryRuntime`, `upsOnBattery`, `upsLowBattery`, `batteryVoltage`, `startBatteryTest` *(schaltbar)*
+- **Diagnose (`diagnostics`, optional):** `softWaterTotal`, `operatingHours`, `requestedServices`, `dataStale`, `firmwareUpdateAvailable`, `hardnessUnit`, `leakageProtectionDisabled`
 
-### 4. Einrichten der Instanzen in IP-Symcon
+### PHP-Befehlsreferenz
+- `JCD_RefreshData(int $InstanceID): bool` — Fordert beim verbundenen Gateway ein sofortiges Update an.
+- `JCD_TestConnection(int $InstanceID): bool` — Prüft die Verbindung über das verbundene Gateway.
+- `JCD_ResetVariableNames(int $InstanceID, bool $OverwriteCustomNames = false): int` — Setzt Variablennamen auf die lokalisierten Standardnamen zurück und liefert die Anzahl der umbenannten Variablen.
 
- Unter 'Instanz hinzufügen' kann das 'JuControlDevice'-Modul mithilfe des Schnellfilters gefunden werden.  
-	- Weitere Informationen zum Hinzufügen von Instanzen in der [Dokumentation der Instanzen](https://www.symcon.de/service/dokumentation/konzepte/instanzen/#Instanz_hinzufügen)
+### Geplant für v2.1+
+Lokale JUDO REST-API (`JuControlLocalGateway`, `i-soft PRO`), weitere Gerätetypen (`ZEWA i-SAFE`, `i-dos`), Härte-Einheit/Gerätesprache setzen, Geräteuhr.
 
-__Konfigurationsseite__:
+---
 
-| Eigenschaft            | Bezeichnung     		    | Beschreibung                                                                                             |
-|------------------------|-----------------------|----------------------------------------------------------------------------------------------------------|
-| Username               | Benutzername        	 | Benutzername des myjudo-Accounts                                                                         |
-| Password               | Passwort      		      | zugehöriges Benutzerpasswort                                                                             |
-| DeviceType             | Gerätetyp		           | Auswahl des Gerätetyps                                                                                   |
-| SerialNumber | Gerätenummer		     | Angabe der Gerätenummer. Falls keine Gerätenummer angegeben ist, wird das erste gefundene Gerät genommen |
-| RefreshRate            | Refreshrate		         | Aktualisierungsintervall in Sekunden                                                                     |
+## English
 
-### 5. Statusvariablen und Profile
+Device module (`type: 3`, prefix `JCD`, GUID `{017837A8-4FBD-DA9C-8A3A-EEE53D12DA69}`) for JUDO water softeners (`i-soft safe` `0x33`/`0x56`, `i-soft SAFE+` `0x57`, `i-soft K SAFE+` `0x42`/`0x51`/`0x67`, `i-soft plus`).
 
-Die Statusvariablen/Kategorien werden automatisch angelegt. Das Löschen einzelner kann zu Fehlfunktionen führen.
+> **Upgrading from v1.3:** All 42 v1.3 variable idents and archive histories are preserved. See [MIGRATION.md](../MIGRATION.md).
 
-#### Statusvariablen
+### Properties
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `SerialNumber` | String | `""` | Device serial number |
+| `DeviceType` | String | `0x33` | Device type (`0x33`, `0x56`, `0x57`, `0x42`, `0x51`, `0x67`, `i-soft plus`) |
+| `ShowWaterSceneConfig` | Boolean | `true` | Show water scene configuration variables |
+| `ShowDiagnosticVariables` | Boolean | `true` | Show extended diagnostic and service variables |
+| `VariableNameLanguage` | String | `auto` | Language of variable names (`auto`, `de`, `en`) |
 
-| Default Name		                 | Ident | Typ     	 | Beschreibung                    |
-|--------------------------------|-------|-----------|---------------------------------|
-| Geräte-ID		                    |       | String	   | Geräte-ID |
-| Geräte-Typ		                   |       | String	   | Geräte-Typ |
-| Status			                      |       | String	   | Aktueller Status |
-| Seriennummer		                 |       | String	   | Seriennummer der Anlage |
-| Ziel-Wasserhärte	              |       | Integer	  | Aktuell eingestellte Zielwasserhärte |
-| Ist-Wasserhärte	               |       | Float		   | Wasserhärte eingangseitig (vom Versorger) |
-| Füllstand Salz	                |       | Integer	  | Aktueller Füllstand des Salzbehälters |
-| Aktueller Durchfluss           |       | Integer	  | Aktueller Wasserdurchfluss |
-| Batteriezustand Notstrommodul  |       | Integer	  | Zustand der Notstromversorgung |
-| Aktive Wasserszene	            |       | Integer	  | Aktiver Wasserszene |
-| SW-Version			                  |       | String	   | Sofware Version Gerätesteuerung |
-| HW-Version			                  |       | String	   | Hardware Version Gerätesteuerung |
-| CCU-Version			                 |       | String	   | CCU Version Gerätesteuerung |
-| Tage bis zur Wartung	          |       | Integer	  | Anzahl der Tage bis zur nächsten Wartung |
-| Notstrommodul verbaut          |       | String	   | Notstrommodul verbaut ja/nein |
-| Gesamt-Durchfluss	             |       | Integer	  | Gesamt-Durchfluss der Anlage seit Inbetriebnahme |
-| Gesamt-Regenerationen          |       | Integer	  | Anzahl der durchgeführten Regenerationen |
-| Gesamt-Wartungen		             |       | Integer	  | Anzahl der durchgeführten Wartungen |
-| Szenen-Wasserhärte Waschen     |       | Integer	  | Ziel-Wasserhärte der Wasserszene "Waschen" |
-| Szenen-Wasserhärte Heizung     |       | Integer	  | Ziel-Wasserhärte der Wasserszene "Heizung" |
-| Szenen-Wasserhärte Bewässerung |       | Integer	  | Ziel-Wasserhärte der Wasserszene "Bewässerung" |
-| Szenen-Wasserhärte Duschen     |       | Integer	  | Ziel-Wasserhärte der Wasserszene "Duschen" |
-| Restlaufzeit Szene			          |       | Integer	  | Aktuelle Restlaufzeit der Wasserszene |
-| Szenen-Wasserhärte Normal		    |       | Integer	  | Ziel-Wasserhärte im Normalbetrieb |
+If the cloud reports a different device type of the same family for the serial number, that type is used for commands and for the size of the salt tank (25 kg for the `i-soft K SAFE+`, 50 kg otherwise). The tank sets the maximum of `saltLevel` and the reference for `rangeSaltPercent`, which is calculated from the reported weight without rounding to full 5 kg steps.
 
+### Reset Variable Names
+- The module never renames existing variables on its own, not even after upgrading from v1.x. The **“Reset variable names”** button sets known default names to the standard names in the selected language. Custom names are kept unless **“Also overwrite custom variable names”** is checked.
+- **Variable name language:** `auto` follows the operating system language of the Symcon server (`IPS_GetSystemLanguage()`), not the console language. On servers with an English OS (e.g. Docker or Linux with `en_US`) names are English. Choose **German** or **English** to fix the language. For existing variables a changed language takes effect only after pressing the button.
+- System language, selected language and the renamed and skipped variables with reason are shown in the debug window of the instance.
+- Variables with child objects (events, scripts, links) are never deleted when hiding a group; they are safely hidden (`IPS_SetHidden`) and their action is disabled. They reappear when the group is shown again; variables hidden by the user stay hidden.
 
-#### Profile
+### Side Effect of Opening Water Stop / Stopping Sleep (`index=73`)
+On JUDO SAFE devices, command `index=73` opens the leakage protection valve **and** simultaneously ends an active holiday or sleep mode.
 
-| Name | Typ |
-|------|-----|
-| JCD.Days | Integer |
-| JCD.Liter| Integer |
-| JCD.lph | Integer |
-| JCD.Minutes | Integer |
-| JCD.dH_int | Integer |
-| JCD.Hours | Integer |
-| JCD.Minutes.WSMaxPeriodOfUse | Integer |
-| JCD.Liters.WSMaxQuantity | Integer |
-| JCD.lph.WSMaxWaterFlow | Integer |
-| JCD.Waterscene | Integer |
-| JCD.WSHolidayMode | Integer |
-| JCD.kg | Integer |
-| JCD.dH_float | Float |
-| JCD.NoYes | Boolean |
+### PHP Function Reference
+- `JCD_RefreshData(int $InstanceID): bool` — Requests an immediate refresh from the connected gateway.
+- `JCD_TestConnection(int $InstanceID): bool` — Tests the connection via the connected gateway.
+- `JCD_ResetVariableNames(int $InstanceID, bool $OverwriteCustomNames = false): int` — Resets variable names to localized standard names and returns the number of renamed variables.
 
-### 6. WebFront
-
-Anzeige der aktuellen Betriebsdaten der Enthärtungsanlage und Möglichkeit Betriebsparameter (bspw. Wasserszene, Resthärten, ...) zu verändern (zur Zeit nur i-soft SAFE+).
-
-### 7. PHP-Befehlsreferenz
-
-`boolean JCD_TestConnection(integer $InstanzID);`
-Testet die Verbindung zum Cloud-Service von Judo.
-
-Beispiel:
-`JCD_TestConnection(12345);`
-
-`boolean JCD_RefreshData(integer $InstanzID);`
-Aktualisiert die Daten der Anlage manuell.
-
-Beispiel:
-`JCD_RefreshData(12345);`
-
-### 8. Version-History
-20.01.2023
-V1.3
-- Unterstützung mehrerer angemeldeter Geräte
-- Unterstützung des Gerätetyps 'i-soft plus'
-
-10.12.2022
-V1.2
-- Wasserszenen-Dauer einstellbar
-- Einschalten der Regeneration ermöglicht
-- Robustheit bei unvollständigen Antworten erhöht
-
-02.12.2022
-V1.1 
-- Code cleanup; Translations added
-
-30.11.2022
-V1.0
-- Initial Release for store
+### Planned for v2.1+
+Local JUDO REST API (`JuControlLocalGateway`, `i-soft PRO`), additional device types (`ZEWA i-SAFE`, `i-dos`), setting hardness unit/device language, and device clock settings.

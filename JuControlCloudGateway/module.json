@@ -1,0 +1,18 @@
+{
+    "id": "{9CBCD093-6002-433B-8E05-87E2C70FA945}",
+    "name": "JuControlCloudGateway",
+    "type": 1,
+    "vendor": "JUDO",
+    "aliases": [
+        "JUDO Cloud Gateway"
+    ],
+    "parentRequirements": [],
+    "childRequirements": [
+        "{20C628B1-B64D-4E42-B73A-ADD96380DCDD}"
+    ],
+    "implemented": [
+        "{26AC4C0F-64ED-4EA2-991B-ADD19D8D579F}"
+    ],
+    "prefix": "JCG",
+    "url": "https://github.com/tlowcode/SymconJuControlConnector/tree/master/JuControlCloudGateway#readme"
+}

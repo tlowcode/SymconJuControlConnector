@@ -1,0 +1,19 @@
+{
+  "_source": "myjudo.eu register/init-device",
+  "_captured": "2026-12-18 (HAR, WebKit Web Inspector)",
+  "_anonymized": "token/serial/ewuid/PII durch Platzhalter ersetzt",
+  "request": {
+    "method": "GET",
+    "url": "https://www.myjudo.eu/interface/",
+    "query": {
+      "token": "<TOKEN>",
+      "group": "register",
+      "command": "init-device",
+      "ewuid": "<EWUID>"
+    }
+  },
+  "response": {
+    "status": "ok",
+    "data": []
+  }
+}
